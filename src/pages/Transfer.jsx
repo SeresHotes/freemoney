@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { getRate } from '../api/rates';
+import { useBalanceChip } from '../hooks/useBalanceChip';
 
 export default function Transfer() {
   const { wallets, transactions, addTransfer, updateTransfer, deleteTransaction } = useApp();
@@ -57,6 +59,10 @@ export default function Transfer() {
   const from = active.find((w) => w.name === fromWallet);
   const to = active.find((w) => w.name === toWallet);
   const different = from && to && from.currency !== to.currency;
+
+  // Быстрые суммы: весь баланс источника — в валюте списания и (по курсу) зачисления.
+  const quickOut = useBalanceChip(fromWallet, from?.currency);
+  const quickIn = useBalanceChip(fromWallet, to?.currency, { label: 'Весь баланс источника' });
 
   // Подсказка суммы получения по текущему курсу, если валюты разные.
   useEffect(() => {
@@ -128,7 +134,7 @@ export default function Transfer() {
 
         <label className="field">
           <span className="field__label">Списать{from ? `, ${from.currency}` : ''}</span>
-          <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} autoFocus={!editing} />
+          <AmountInput value={amountOut} onChange={setAmountOut} autoFocus={!editing} quickAmounts={quickOut} />
         </label>
 
         <label className="field">
@@ -143,7 +149,7 @@ export default function Transfer() {
             Зачислить{to ? `, ${to.currency}` : ''}
             {different && <span className="muted"> · можно поправить с учётом комиссии</span>}
           </span>
-          <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amountIn} onChange={(e) => { setAmountIn(e.target.value); setAmountInTouched(true); }} />
+          <AmountInput value={amountIn} onChange={(v) => { setAmountIn(v); setAmountInTouched(true); }} quickAmounts={quickIn} />
         </label>
 
         <div className="field">
