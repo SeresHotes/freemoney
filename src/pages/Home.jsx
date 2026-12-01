@@ -99,7 +99,7 @@ export default function Home() {
   }, [activeWallets, transactions]);
 
   // Выбранный кошелёк: кольцо и суммы — только по нему; '' — все кошельки.
-  // Архивный/удалённый кошелёк — как «все».
+  // Архивный кошелёк — как «все».
   const [storedWallet, setStoredWallet] = useState(() => lsRead(LS_HOME_WALLET));
   const selWallet = activeWallets.some((w) => w.name === storedWallet) ? storedWallet : '';
   const selectWallet = (name) => {

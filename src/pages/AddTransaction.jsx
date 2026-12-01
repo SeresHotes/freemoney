@@ -116,7 +116,7 @@ export default function AddTransaction() {
   }, [crossCurrency, amount, entryCurrency, walletCurrency, date, walletAmountTouched]);
 
   // Теги — управляемый словарь: выбираем готовые чипами, новые заводятся на странице «Теги».
-  // Удалённые (archived) теги в подсказки не попадают.
+  // Архивные (archived) теги в подсказки не попадают.
   const allTags = useMemo(
     () =>
       knownTags

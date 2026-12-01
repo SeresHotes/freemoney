@@ -56,7 +56,7 @@ export default function Categories() {
       {archived.length > 0 && (
         <section>
           <button className="link-btn-inline" onClick={() => setShowArchived((v) => !v)}>
-            {showArchived ? 'Скрыть удалённые' : `Показать удалённые (${archived.length})`}
+            {showArchived ? 'Скрыть архив' : `Показать архив (${archived.length})`}
           </button>
           {showArchived && (
             <ul className="cat-list cat-list--archived">
