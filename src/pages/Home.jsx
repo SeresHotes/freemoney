@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { monthKey, monthLabel, shiftMonth, todayIso } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
-import { walletBalance, isIncome, isExpense } from '../utils/finance';
+import { walletBalance, isIncome, isExpense, txAmountInBase } from '../utils/finance';
 import { useNetWorth } from '../hooks/useNetWorth';
 import { IS_DEV_CHANNEL } from '../config';
 import CategoryRing from '../components/CategoryRing';
@@ -128,15 +128,18 @@ export default function Home() {
   };
 
   // Данные за выбранный период: суммы и расходы по категориям (в базовой валюте).
-  const { income, expense, byCategory } = useMemo(() => {
+  const { income, expense, byCategory, skipped } = useMemo(() => {
     let inc = 0;
     let exp = 0;
+    let skipped = false;
     const catMap = new Map();
     for (const t of transactions) {
       if (!inPeriod(t.date)) continue;
       if (selWallet && t.wallet !== selWallet) continue;
-      const inBase = toBase(t.amount, t.currency);
-      if (inBase == null) continue;
+      const inBase = txAmountInBase(t, toBase, baseCurrency);
+      // Курса нет (ещё не загружен / офлайн без кэша) — операция не попадает в
+      // суммы; не молча: под кольцом будет пометка.
+      if (inBase == null) { skipped = true; continue; }
       // amount знаковый (расход < 0); в суммах доход/расход показываем величину.
       const mag = Math.abs(inBase);
       if (isIncome(t)) inc += mag;
@@ -153,8 +156,8 @@ export default function Home() {
     const cats = [...catMap.entries()].map(([name, value]) => ({
       name, value, icon: catOf.get(name)?.icon || DEFAULT_ICON, color: catOf.get(name)?.color || '',
     }));
-    return { income: inc, expense: exp, byCategory: cats };
-  }, [transactions, categories, toBase, period, periodKey, selWallet]);
+    return { income: inc, expense: exp, byCategory: cats, skipped };
+  }, [transactions, categories, toBase, baseCurrency, period, periodKey, selWallet]);
 
   const emptyText = period === 'all' ? 'Пока нет расходов'
     : period === 'year' ? (isCurrent ? 'Пока нет расходов в этом году' : 'В этом году расходов нет')
@@ -222,7 +225,7 @@ export default function Home() {
         </button>
         <button className="home__month-title home__period" title="Период и кошелёк" onClick={() => setSheetOpen(true)}>
           <span className="home__period-title">{periodTitle} <span className="home__period-caret">▾</span></span>
-          <span className="home__period-wallet">{selWallet || 'Все кошельки'}</span>
+          <span className="home__period-wallet">{selWallet || 'Все кошельки'}{skipped && ' · без части операций: нет курса'}</span>
         </button>
         <button
           className={`home__month-btn${period === 'all' ? ' home__month-btn--hidden' : ''}`}

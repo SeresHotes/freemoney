@@ -112,7 +112,10 @@ export function AppProvider({ children }) {
     const walletCurrency = Object.fromEntries(wls.map((w) => [w.name, w.currency]));
     const normalized = txs.map((t) => {
       const wallet = t.wallet || defaultWallet?.name || '';
-      const currency = t.currency || walletCurrency[wallet] || base;
+      // Валюта операции — валюта её кошелька (amount записан в ней; так же
+      // считает баланс). Сохранённое t.currency могло отстать после смены валюты
+      // кошелька — тогда суммы пересчитывались бы по курсу прежней валюты.
+      const currency = walletCurrency[wallet] || t.currency || base;
       return { ...t, wallet, currency };
     });
 
@@ -447,7 +450,10 @@ export function AppProvider({ children }) {
         const workCurrency = work?.currency || '';
         const debtCurrency = debtWallet?.currency || workCurrency;
         const amtWork = Number(amountWork);
-        const amtDebt = Number(amountDebt) || amtWork;
+        // Сумма в валюте долга = сумме в валюте кошелька только при одной валюте;
+        // при разных без явной суммы не пишем (раньше молча выходило 1:1).
+        const amtDebt = Number(amountDebt) || (debtCurrency === workCurrency ? amtWork : 0);
+        if (!amtDebt) throw new Error('Нужна сумма в валюте долга');
         const groupId = newId();
         const legTime = time || nowTime();
         // sign: −1 — деньги уходят со счёта, +1 — приходят. Тип обеих ног — transfer.
@@ -603,6 +609,13 @@ export function AppProvider({ children }) {
       await backendRef.current.updateWallet(newName, {
         currency: patch.currency, kind: patch.kind,
       });
+      // Сменили валюту — операции кошелька теперь в ней же (как и его баланс);
+      // иначе до перезапуска кольцо и статистика считали бы их в старой валюте.
+      if (patch.currency && patch.currency !== wallet.currency) {
+        setTransactions((prev) =>
+          prev.map((t) => (t.wallet === newName ? { ...t, currency: patch.currency } : t)),
+        );
+      }
       await reloadWallets();
     }),
     [mutate],
