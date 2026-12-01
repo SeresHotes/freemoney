@@ -114,9 +114,16 @@ export default function CategoryEdit() {
 
         <button className="btn btn--block btn--primary" type="submit" disabled={busy}>Сохранить</button>
         {editing && (
-          <button type="button" className={`btn btn--block${!current.archived ? ' btn--danger' : ''}`} onClick={toggleArchive} disabled={busy}>
-            {!current.archived ? 'Удалить' : 'Восстановить'}
-          </button>
+          <>
+            <button type="button" className="btn btn--block" onClick={toggleArchive} disabled={busy}>
+              {!current.archived ? '🗄️ Архивировать' : '↩️ Восстановить из архива'}
+            </button>
+            <p className="muted hint hint--tight">
+              {current.archived
+                ? 'Категория в архиве: её нет в выборе при новой операции. Старые операции и статистика сохранены.'
+                : 'Архивация убирает категорию из выбора при новой операции, старые операции остаются. Вернуть можно в любой момент.'}
+            </p>
+          </>
         )}
       </form>
     </div>

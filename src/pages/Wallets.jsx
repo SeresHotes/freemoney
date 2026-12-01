@@ -7,7 +7,7 @@ import { useNetWorth } from '../hooks/useNetWorth';
 
 export default function Wallets() {
   const { wallets, transactions, baseCurrency } = useApp();
-  const { sum: netWorth, ratesNote } = useNetWorth();
+  const { sum: netWorth, ratesNote, archived: leftover } = useNetWorth();
   const navigate = useNavigate();
   const [showArchived, setShowArchived] = useState(false);
 
@@ -51,8 +51,14 @@ export default function Wallets() {
       {archived.length > 0 && (
         <section>
           <button className="link-btn-inline" onClick={() => setShowArchived((v) => !v)}>
-            {showArchived ? 'Скрыть удалённые' : `Показать удалённые (${archived.length})`}
+            {showArchived ? 'Скрыть архив' : `Показать архив (${archived.length})`}
           </button>
+          {leftover.count > 0 && (
+            <p className="muted hint hint--tight">
+              На архивных счетах осталось {formatAmount(leftover.sum, baseCurrency)}
+              {leftover.hasUnknown ? ' (без части валют)' : ''} — в итогах не учитывается.
+            </p>
+          )}
           {showArchived && (
             <ul className="cat-list cat-list--archived">
               {archived.map((w) => (
@@ -61,6 +67,9 @@ export default function Wallets() {
                     <span className="cat-item__name">{w.name}</span>
                     <span className="kind-badge">{w.currency}</span>
                     {isDebtWallet(w) && <span className="kind-badge">долг</span>}
+                  </div>
+                  <div className="cat-item__right">
+                    <span className="wallet-balance">{formatAmount(walletBalance(transactions, w.name), w.currency)}</span>
                   </div>
                 </li>
               ))}
