@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { signedDelta, walletBalance, txKind, isIncome, isExpense, lastEntryCurrency, isZeroBalance, archivedLeftovers, txAmountInBase, convertInput } from './finance';
+import { signedDelta, walletBalance, txKind, isIncome, isExpense, lastEntryCurrency, txAmountInBase, convertInput } from './finance';
+import { isZeroBalance, archivedLeftovers } from './finance';
 
 describe('signedDelta', () => {
   it('новый формат: возвращает знаковый amount', () => {
@@ -40,37 +41,6 @@ describe('walletBalance', () => {
   });
 });
 
-describe('txKind / isIncome / isExpense', () => {
-  it('txKind укрупняет старые и новые типы', () => {
-    expect(txKind({ type: 'transfer_out' })).toBe('transfer');
-    expect(txKind({ type: 'transfer' })).toBe('transfer');
-    expect(txKind({ type: 'adjust_in' })).toBe('adjust');
-    expect(txKind({ type: 'expense' })).toBe('expense');
-  });
-  it('isIncome/isExpense по типу', () => {
-    expect(isIncome({ type: 'income' })).toBe(true);
-    expect(isExpense({ type: 'expense' })).toBe(true);
-    expect(isIncome({ type: 'transfer' })).toBe(false);
-  });
-});
-
-describe('lastEntryCurrency', () => {
-  const txs = [
-    { type: 'expense', wallet: 'Карта', currency: 'RUB', origCurrency: 'USD', date: '2026-10-20', time: '10:00:00' },
-    { type: 'expense', wallet: 'Карта', currency: 'RUB', origCurrency: '', date: '2026-10-01', time: '10:00:00' },
-    { type: 'income', wallet: 'Карта', currency: 'RUB', origCurrency: '', date: '2026-10-22', time: '10:00:00' },
-    { type: 'expense', wallet: 'Нал', currency: 'GEL', origCurrency: 'USD', date: '2026-10-23', time: '10:00:00', deleted: true },
-  ];
-  it('берёт валюту ввода последней операции этого типа', () => {
-    expect(lastEntryCurrency(txs, 'Карта', 'expense')).toBe('USD');
-    expect(lastEntryCurrency(txs, 'Карта', 'income')).toBe('RUB');
-  });
-  it('нет операций (или только удалённые) — пусто', () => {
-    expect(lastEntryCurrency(txs, 'Нал', 'expense')).toBe('');
-    expect(lastEntryCurrency(txs, 'Другой', 'expense')).toBe('');
-  });
-});
-
 describe('isZeroBalance', () => {
   it('ноль и копеечная погрешность float — ноль', () => {
     expect(isZeroBalance(0)).toBe(true);
@@ -105,6 +75,37 @@ describe('archivedLeftovers', () => {
   });
   it('нет архивных — пусто', () => {
     expect(archivedLeftovers([{ name: 'Карта' }], txs)).toEqual([]);
+  });
+});
+
+describe('txKind / isIncome / isExpense', () => {
+  it('txKind укрупняет старые и новые типы', () => {
+    expect(txKind({ type: 'transfer_out' })).toBe('transfer');
+    expect(txKind({ type: 'transfer' })).toBe('transfer');
+    expect(txKind({ type: 'adjust_in' })).toBe('adjust');
+    expect(txKind({ type: 'expense' })).toBe('expense');
+  });
+  it('isIncome/isExpense по типу', () => {
+    expect(isIncome({ type: 'income' })).toBe(true);
+    expect(isExpense({ type: 'expense' })).toBe(true);
+    expect(isIncome({ type: 'transfer' })).toBe(false);
+  });
+});
+
+describe('lastEntryCurrency', () => {
+  const txs = [
+    { type: 'expense', wallet: 'Карта', currency: 'RUB', origCurrency: 'USD', date: '2026-10-20', time: '10:00:00' },
+    { type: 'expense', wallet: 'Карта', currency: 'RUB', origCurrency: '', date: '2026-10-01', time: '10:00:00' },
+    { type: 'income', wallet: 'Карта', currency: 'RUB', origCurrency: '', date: '2026-10-22', time: '10:00:00' },
+    { type: 'expense', wallet: 'Нал', currency: 'GEL', origCurrency: 'USD', date: '2026-10-23', time: '10:00:00', deleted: true },
+  ];
+  it('берёт валюту ввода последней операции этого типа', () => {
+    expect(lastEntryCurrency(txs, 'Карта', 'expense')).toBe('USD');
+    expect(lastEntryCurrency(txs, 'Карта', 'income')).toBe('RUB');
+  });
+  it('нет операций (или только удалённые) — пусто', () => {
+    expect(lastEntryCurrency(txs, 'Нал', 'expense')).toBe('');
+    expect(lastEntryCurrency(txs, 'Другой', 'expense')).toBe('');
   });
 });
 
