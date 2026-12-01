@@ -36,6 +36,8 @@ export default function AmountInput({
   trailing = null,
   className = 'field__input field__input--amount',
   placeholder = '0',
+  onFocus: onFocusProp,
+  onBlur: onBlurProp,
   ...rest
 }) {
   const inputRef = useRef(null);
@@ -120,14 +122,18 @@ export default function AmountInput({
     setFocused(false);
     collapse();
   };
-  const onBlur = () => {
+  // Внешние onFocus/onBlur (форма следит, какое поле в фокусе) — вызываем
+  // вдобавок к своим, а не вместо них.
+  const onBlur = (e) => {
     if (pointerDown.current) blurPending.current = true;
     else scheduleBlur();
+    onBlurProp?.(e);
   };
-  const onFocus = () => {
+  const onFocus = (e) => {
     blurPending.current = false;
     clearTimeout(blurTimer.current);
     setFocused(true);
+    onFocusProp?.(e);
   };
 
   const insert = (piece) => {
