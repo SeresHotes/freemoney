@@ -19,6 +19,10 @@
 //     Transactions). Старая колонка rate вырезана миграцией v3 → v4.
 //   Tags:       name|archived|updatedAt|deleted                              (A:D)
 //   Settings:   key|value|updatedAt                                           (A:C)
+//   Templates:  id|name|type|wallet|currency|amount|category|tags|note|order|
+//               updatedAt|deleted                                            (A:L)
+//     шаблоны операций (см. utils/templates.js); пустая ячейка = поле не задано,
+//     amount — ВЕЛИЧИНА (знак даёт type expense|income). deleted — tombstone.
 //
 // updatedAt — метка последнего изменения для LWW-мерджа; в таблице хранится
 // читаемым datetime «YYYY-MM-DD HH:MM:SS» (как время операций), внутри приложения —
@@ -46,12 +50,14 @@ import { SPREADSHEET_TITLE, DEFAULT_BASE_CURRENCY } from '../config';
 import { DEFAULT_ICON } from './defaults';
 import { toDatetime } from '../utils/format';
 import { normalizeTx } from '../utils/model';
+import { normalizeTemplate } from '../utils/templates';
 
 export const SHEET_TX = 'Transactions';
 export const SHEET_CAT = 'Categories';
 export const SHEET_WALLET = 'Wallets';
 export const SHEET_TAG = 'Tags';
 export const SHEET_SETTINGS = 'Settings';
+export const SHEET_TEMPLATE = 'Templates';
 export const SHEET_META = '_Meta'; // служебный: версия схемы, не синхронизируется
 
 const TX_HEADER = [
@@ -73,6 +79,10 @@ const WALLET_HEADER = ['name', 'currency', 'archived', 'order', 'kind', 'updated
 const WALLET_HEADER_V3 = ['name', 'currency', 'archived', 'order', 'kind', 'rate', 'updatedAt', 'deleted'];
 const TAG_HEADER = ['name', 'archived', 'updatedAt', 'deleted'];
 const SETTINGS_HEADER = ['key', 'value', 'updatedAt'];
+const TEMPLATE_HEADER = [
+  'id', 'name', 'type', 'wallet', 'currency', 'amount', 'category', 'tags', 'note',
+  'order', 'updatedAt', 'deleted',
+];
 const META_HEADER = ['key', 'value'];
 const SCHEMA_VERSION_KEY = 'schemaVersion';
 
@@ -162,6 +172,12 @@ const MIGRATIONS = [
   // допишет следующей синхронизацией. Идемпотентно.
   async (id) => {
     await updateValues(id, `${SHEET_CAT}!A1:I1`, [CAT_HEADER]);
+  },
+  // v5 → v6: шаблоны операций — новый лист Templates. Сам лист заводит
+  // ensureSyncSchema (как и прочие недостающие листы), здесь — только шапка.
+  // Идемпотентно. Старые версии приложения лист не знают и не трогают.
+  async (id) => {
+    await updateValues(id, `${SHEET_TEMPLATE}!A1:L1`, [TEMPLATE_HEADER]);
   },
 ];
 // Текущая версия схемы = число миграций. Пре-версионные таблицы (без листа _Meta)
@@ -296,6 +312,30 @@ function rowToTag(r) {
   return { name: r[0] || '', archived: r[1] === 'archived' || decBool(r[1]), updatedAt: decStamp(r[2]), deleted: decBool(r[3]) };
 }
 
+function templateToRow(t) {
+  return [
+    t.id, t.name || '', t.type || 'expense', t.wallet || '', t.currency || '',
+    t.amount ? Math.abs(t.amount) : '', t.category || '', serializeTags(t.tags), t.note || '',
+    t.order ?? 0, encStamp(t.updatedAt), encBool(t.deleted),
+  ];
+}
+function rowToTemplate(r, index) {
+  return normalizeTemplate({
+    id: r[0] || '',
+    name: r[1] || '',
+    type: r[2] || 'expense',
+    wallet: r[3] || '',
+    currency: r[4] || '',
+    amount: r[5] === '' || r[5] == null ? null : Number(r[5]),
+    category: r[6] || '',
+    tags: parseTags(r[7]),
+    note: r[8] || '',
+    order: r[9] === '' || r[9] == null ? index : decNum(r[9]),
+    updatedAt: decStamp(r[10]),
+    deleted: decBool(r[11]),
+  });
+}
+
 function settingToRow(s) {
   return [s.key, s.value ?? '', encStamp(s.updatedAt)];
 }
@@ -310,6 +350,7 @@ const ENTITY = {
   wallets: { sheet: SHEET_WALLET, width: WALLET_HEADER.length, toRow: walletToRow, fromRow: rowToWallet },
   tags: { sheet: SHEET_TAG, width: TAG_HEADER.length, toRow: tagToRow, fromRow: rowToTag },
   settings: { sheet: SHEET_SETTINGS, width: SETTINGS_HEADER.length, toRow: settingToRow, fromRow: rowToSetting },
+  templates: { sheet: SHEET_TEMPLATE, width: TEMPLATE_HEADER.length, toRow: templateToRow, fromRow: rowToTemplate },
 };
 
 // --- Неизвестные колонки (таблица на более новой схеме) ----------------------
@@ -389,6 +430,7 @@ export async function initSpreadsheet(title = SPREADSHEET_TITLE) {
     { properties: { title: SHEET_WALLET } },
     { properties: { title: SHEET_TAG } },
     { properties: { title: SHEET_SETTINGS } },
+    { properties: { title: SHEET_TEMPLATE } },
     { properties: { title: SHEET_META } },
   ]);
   const id = spreadsheet.spreadsheetId;
@@ -397,6 +439,7 @@ export async function initSpreadsheet(title = SPREADSHEET_TITLE) {
   await updateValues(id, `${SHEET_WALLET}!A1`, [WALLET_HEADER]);
   await updateValues(id, `${SHEET_TAG}!A1`, [TAG_HEADER]);
   await updateValues(id, `${SHEET_SETTINGS}!A1`, [SETTINGS_HEADER]);
+  await updateValues(id, `${SHEET_TEMPLATE}!A1`, [TEMPLATE_HEADER]);
   // Свежая таблица уже на актуальной схеме — сразу проставляем версию.
   await writeSchemaVersion(id, SCHEMA_VERSION);
   return id;
@@ -440,6 +483,10 @@ export async function ensureSyncSchema(id) {
     await addSheet(id, SHEET_SETTINGS);
     await updateValues(id, `${SHEET_SETTINGS}!A1`, [SETTINGS_HEADER]);
   }
+  if (!titles.has(SHEET_TEMPLATE)) {
+    await addSheet(id, SHEET_TEMPLATE);
+    await updateValues(id, `${SHEET_TEMPLATE}!A1`, [TEMPLATE_HEADER]);
+  }
 
   const metaExists = titles.has(SHEET_META);
   if (!metaExists) await addSheet(id, SHEET_META);
@@ -468,7 +515,7 @@ export async function fetchAllForSync(id) {
   entities.forEach((entity, i) => {
     const rows = sheets[i];
     sheetWidth[entity] = rows.reduce((w, r) => Math.max(w, r.length), 0);
-    // Первая строка — шапка. Кошельки/теги/настройки идентифицируются по колонке A.
+    // Первая строка — шапка. Кошельки/теги/настройки/шаблоны идентифицируются по колонке A.
     out[entity] = rows.slice(1).filter((r) => r[0]).map((r, index) => fromSheetRow(entity, r, index));
   });
   return out;

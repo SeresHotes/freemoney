@@ -11,14 +11,17 @@ import { DEFAULT_BASE_CURRENCY } from '../config';
 import { newId, nowStamp } from '../utils/format';
 import { normalizeTx, normalizeArchivable } from '../utils/model';
 import { hydrateExtra } from './store';
+import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
 const DB_NAME = 'freemoney';
-const DB_VERSION = 4;
+// v5: стор шаблонов операций (templates).
+const DB_VERSION = 5;
 const STORE_TX = 'transactions';
 const STORE_CAT = 'categories';
 const STORE_WALLET = 'wallets';
 const STORE_TAG = 'tags';
 const STORE_SETTINGS = 'settings';
+const STORE_TEMPLATE = 'templates';
 const STORE_META = '_meta'; // служебное: снапшот синхронизации и пр.
 
 // Соответствие имени сущности (как в sync.js) имени хранилища IndexedDB.
@@ -28,8 +31,9 @@ const STORE_BY_ENTITY = {
   wallets: STORE_WALLET,
   tags: STORE_TAG,
   settings: STORE_SETTINGS,
+  templates: STORE_TEMPLATE,
 };
-const DATA_STORES = [STORE_TX, STORE_CAT, STORE_WALLET, STORE_TAG, STORE_SETTINGS];
+const DATA_STORES = [STORE_TX, STORE_CAT, STORE_WALLET, STORE_TAG, STORE_SETTINGS, STORE_TEMPLATE];
 
 // v4: кошелёк идентифицируется по имени (keyPath 'name'), поле id упразднено.
 // Смена keyPath требует пересоздания стора. Делаем это НАДЁЖНО в три шага, не
@@ -65,6 +69,7 @@ function openDb() {
       if (!db.objectStoreNames.contains(STORE_TAG)) db.createObjectStore(STORE_TAG, { keyPath: 'name' });
       if (!db.objectStoreNames.contains(STORE_SETTINGS)) db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'key' });
+      if (!db.objectStoreNames.contains(STORE_TEMPLATE)) db.createObjectStore(STORE_TEMPLATE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(STORE_WALLET)) {
         db.createObjectStore(STORE_WALLET, { keyPath: 'name' });
       } else if (request.transaction.objectStore(STORE_WALLET).keyPath !== 'name') {
@@ -152,6 +157,15 @@ const put = (db, name, value) => reqToPromise(store(db, name, 'readwrite').put(v
 const putStamped = (db, name, value) => put(db, name, { ...value, updatedAt: nowStamp() });
 
 const isLive = (r) => !r.deleted;
+
+// Каскад переименования кошелька/категории/тега в шаблоны (они ссылаются по имени).
+async function renameInTemplateStore(db, field, oldName, newName) {
+  const s = store(db, STORE_TEMPLATE, 'readwrite');
+  const all = await reqToPromise(s.getAll());
+  for (const t of renameInTemplates(all, field, oldName, newName)) {
+    await reqToPromise(s.put({ ...t, updatedAt: nowStamp() }));
+  }
+}
 // Кошелёк на чтении: kind по умолчанию + отбрасываем упразднённую ставку rate,
 // которая могла остаться в старых записях IndexedDB.
 const normalizeWallet = ({ rate: _rate, ...w }) => normalizeArchivable({ ...w, kind: w.kind || 'cash' });
@@ -211,9 +225,9 @@ export async function setMeta(key, value) {
 // Полный дамп всех сущностей ВКЛЮЧАЯ tombstones и updatedAt — сырьё для мерджа.
 export async function rawDump() {
   const db = await openDb();
-  const [txs, cats, wls, tgs, settings] = await Promise.all([
+  const [txs, cats, wls, tgs, settings, tpls] = await Promise.all([
     getAll(db, STORE_TX), getAll(db, STORE_CAT), getAll(db, STORE_WALLET),
-    getAll(db, STORE_TAG), getAll(db, STORE_SETTINGS),
+    getAll(db, STORE_TAG), getAll(db, STORE_SETTINGS), getAll(db, STORE_TEMPLATE),
   ]);
   db.close();
   // Нормализуем на чтении: sync сравнивает содержимое по contentSig, поэтому
@@ -224,6 +238,7 @@ export async function rawDump() {
     wallets: wls.map(normalizeWallet),
     tags: tgs.map(normalizeArchivable),
     settings,
+    templates: tpls.map(normalizeTemplate),
   };
 }
 
@@ -283,9 +298,9 @@ export async function rekeyRecords(entity, items) {
 }
 
 // Полностью заменить локальные данные (принять таблицу как есть — «pristine adopt»).
-export async function replaceAllData({ transactions, categories, wallets, tags, settings }) {
+export async function replaceAllData({ transactions, categories, wallets, tags, settings, templates }) {
   const db = await openDb();
-  const byEntity = { transactions, categories, wallets, tags, settings };
+  const byEntity = { transactions, categories, wallets, tags, settings, templates };
   for (const [entity, records] of Object.entries(byEntity)) {
     const name = STORE_BY_ENTITY[entity];
     const s = store(db, name, 'readwrite');
@@ -395,9 +410,9 @@ export function createLocalBackend() {
     // Всё сразу для UI: tombstones отфильтрованы.
     fetchAll: async () => {
       const db = await openDb();
-      const [txs, cats, wls, tgs, settings] = await Promise.all([
+      const [txs, cats, wls, tgs, settings, tpls] = await Promise.all([
         getAll(db, STORE_TX), getAll(db, STORE_CAT), getAll(db, STORE_WALLET),
-        getAll(db, STORE_TAG), getAll(db, STORE_SETTINGS),
+        getAll(db, STORE_TAG), getAll(db, STORE_SETTINGS), getAll(db, STORE_TEMPLATE),
       ]);
       db.close();
       return {
@@ -412,6 +427,7 @@ export function createLocalBackend() {
           .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
         tags: tgs.filter(isLive).map((r) => ({ name: r.name, archived: r.archived ?? (r.status === 'archived') })),
         settings: Object.fromEntries(settings.filter(isLive).map((r) => [r.key, r.value])),
+        templates: sortTemplates(tpls.map(normalizeTemplate)),
       };
     },
 
@@ -539,6 +555,7 @@ export function createLocalBackend() {
           await reqToPromise(s.put(t));
         }
       }
+      await renameInTemplateStore(db, 'category', oldName, newName);
       db.close();
     },
 
@@ -583,6 +600,7 @@ export function createLocalBackend() {
           await reqToPromise(txs.put(t));
         }
       }
+      await renameInTemplateStore(db, 'wallet', oldName, newName);
       db.close();
     },
 
@@ -627,12 +645,41 @@ export function createLocalBackend() {
           await reqToPromise(s.put(t));
         }
       }
+      await renameInTemplateStore(db, 'tags', oldName, newName);
       db.close();
     },
 
     setSetting: async (key, value) => {
       const db = await openDb();
       await putStamped(db, STORE_SETTINGS, { key, value, deleted: false });
+      db.close();
+    },
+
+    // --- Шаблоны операций (см. utils/templates.js) ---
+    fetchTemplates: async () => {
+      const db = await openDb();
+      const rows = await getAll(db, STORE_TEMPLATE);
+      db.close();
+      return sortTemplates(rows.map(normalizeTemplate));
+    },
+
+    // Создать или перезаписать шаблон (upsert по id). Неизвестные этой версии
+    // колонки листа (extra) берём из стора — форма шаблона их не знает.
+    saveTemplate: async (t) => {
+      const db = await openDb();
+      const cur = await reqToPromise(store(db, STORE_TEMPLATE).get(t.id));
+      const h = cur && hydrateExtra('templates', cur);
+      const keep = h?.extra && !t.extra ? { extra: h.extra, extraFrom: h.extraFrom } : {};
+      await putStamped(db, STORE_TEMPLATE, { ...normalizeTemplate(t), ...keep, deleted: false });
+      db.close();
+    },
+
+    // Удаление = tombstone, как у операций: иначе шаблон воскрес бы при синхронизации.
+    deleteTemplate: async (id) => {
+      const db = await openDb();
+      const s = store(db, STORE_TEMPLATE, 'readwrite');
+      const t = await reqToPromise(s.get(id));
+      if (t) await reqToPromise(s.put({ ...t, deleted: true, updatedAt: nowStamp() }));
       db.close();
     },
   };

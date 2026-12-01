@@ -8,8 +8,10 @@ import { newId, todayIso, nowTime } from '../utils/format';
 import { CURRENCIES } from '../utils/currencies';
 import RateField from '../components/RateField';
 import { useRateFields } from '../hooks/useRateFields';
-import { initialState, parsePositive, stateFromLegs } from '../utils/transferRate';
-import { lastEntryCurrency } from '../utils/finance';
+import { initialState, parsePositive, setMainAmount, stateFromLegs } from '../utils/transferRate';
+import BottomSheet from '../components/BottomSheet';
+import TemplateStrip from '../components/TemplateStrip';
+import { templatePrefill, templateFromForm } from '../utils/templates';
 import { useBalanceChip } from '../hooks/useBalanceChip';
 import EditAdjustment from './EditAdjustment';
 import EditInterest from './EditInterest';
@@ -19,8 +21,8 @@ export default function AddTransaction() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const {
-    categories, transactions, wallets, tags: knownTags,
-    addTransaction, updateTransaction, deleteTransaction,
+    categories, transactions, wallets, tags: knownTags, templates,
+    addTransaction, updateTransaction, deleteTransaction, saveTemplate,
   } = useApp();
 
   const editing = Boolean(params.id);
@@ -49,8 +51,16 @@ export default function AddTransaction() {
     [categories, type],
   );
 
+  // ?tpl=… — новая операция по шаблону: заданные в нём поля подставляются в
+  // форму, остальные — как обычно. Сохраняет всё равно кнопка «Сохранить».
+  const [prefill] = useState(() => {
+    const tpl = !editing && templates.find((t) => t.id === searchParams.get('tpl'));
+    return tpl && tpl.type === type ? templatePrefill(tpl, { wallets, categories, tags: knownTags }) : {};
+  });
+
   const [walletId, setWalletId] = useState(
     () => {
+      if (prefill.wallet) return prefill.wallet;
       // ?wallet=… — кошелёк, выбранный на главной (если он активен)
       const preset = editingTx ? null : searchParams.get('wallet');
       if (preset && activeWallets.some((w) => w.name === preset)) return preset;
@@ -60,26 +70,25 @@ export default function AddTransaction() {
   );
   const walletCurrency = currencyOf(walletId);
 
-  // Валюта ввода по умолчанию — та, в которой последний раз вводили операцию
-  // этого типа по кошельку (запоминается сама: оплатил с карты в USD — дальше USD).
-  const defaultEntryCurrency = (name) => lastEntryCurrency(transactions, name, type) || currencyOf(name);
+  // Валюта ввода по умолчанию — валюта кошелька; другая — из шаблона или руками.
   const [entryCurrency, setEntryCurrency] = useState(
-    () => editingTx?.origCurrency || editingTx?.currency || defaultEntryCurrency(walletId),
+    () => editingTx?.origCurrency || editingTx?.currency || prefill.currency || currencyOf(walletId),
   );
-  // Валюту выбрали руками — при смене кошелька её не трогаем.
-  const [entryCurrencyTouched, setEntryCurrencyTouched] = useState(editing);
+  // Валюту выбрали руками (или её задал шаблон) — при смене кошелька не трогаем.
+  const [entryCurrencyTouched, setEntryCurrencyTouched] = useState(editing || Boolean(prefill.currency));
 
   // Новая операция может прийти с предвыбранной категорией (?category=… —
   // тап по категории на кольце главного экрана), если она доступна для типа.
   const [category, setCategory] = useState(() => {
     if (editingTx) return editingTx.category || '';
+    if (prefill.category) return prefill.category;
     const preset = searchParams.get('category');
     return preset && available.some((c) => c.name === preset) ? preset : '';
   });
   const [date, setDate] = useState(() => editingTx?.date || todayIso());
   const [time, setTime] = useState(() => editingTx?.time || nowTime());
-  const [note, setNote] = useState(() => editingTx?.note || '');
-  const [tags, setTags] = useState(() => editingTx?.tags || []);
+  const [note, setNote] = useState(() => editingTx?.note || prefill.note || '');
+  const [tags, setTags] = useState(() => editingTx?.tags || prefill.tags || []);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -92,10 +101,67 @@ export default function AddTransaction() {
   };
 
   const changeWallet = (id) => {
-    // Валюту ввода, выбранную руками, не сбрасываем; иначе подставляем привычную
-    // для нового кошелька. Сумму в валюте кошелька пересчитает смена пары валют.
+    // Валюту ввода, выбранную руками, не сбрасываем; иначе — валюта нового
+    // кошелька. Сумму в валюте кошелька пересчитает смена пары валют.
     setWalletId(id);
-    if (!entryCurrencyTouched) setEntryCurrency(defaultEntryCurrency(id));
+    if (!entryCurrencyTouched) setEntryCurrency(currencyOf(id));
+  };
+
+  // Шаблоны этого типа — чипами над формой (только для новой операции).
+  const typeTemplates = useMemo(
+    () => (editing ? [] : templates.filter((t) => t.type === type)),
+    [editing, templates, type],
+  );
+  // Применить шаблон к уже открытой форме: заданные в нём поля заменяют
+  // текущие, незаданные остаются как есть (введённую сумму не теряем). Курса в
+  // шаблоне нет: каждый раз — рыночный на дату формы (режим 'auto'), сумма в
+  // валюте кошелька считается заново. Если шаблон сменил пару валют, курс
+  // новой пары подгрузит смена пары (более поздний запрос побеждает).
+  const applyTemplate = (tpl) => {
+    const p = templatePrefill(tpl, { wallets, categories, tags: knownTags });
+    if (p.wallet) setWalletId(p.wallet);
+    if (p.currency) {
+      setEntryCurrency(p.currency);
+      setEntryCurrencyTouched(true);
+    } else if (p.wallet && !entryCurrencyTouched) {
+      setEntryCurrency(currencyOf(p.wallet));
+    }
+    if (p.amount) rf.setAmounts((s) => setMainAmount(s, p.amount, { from: entryCurrency, to: walletCurrency }));
+    rf.restoreRate();
+    if (p.category) setCategory(p.category);
+    if (p.tags) setTags(p.tags);
+    if (p.note) setNote(p.note);
+  };
+
+  // «Сохранить как шаблон»: шторка с именем и галочками — какие поля формы
+  // запомнить. Незаполненные поля не предлагаются; валюта — только если она
+  // отличается от валюты кошелька (иначе шаблон и так возьмёт валюту кошелька).
+  const [tplSheet, setTplSheet] = useState(null); // { name, pick, error } | null
+  const openTplSheet = () => {
+    const has = {
+      wallet: Boolean(walletId),
+      currency: Boolean(entryCurrency) && entryCurrency !== walletCurrency,
+      amount: Number(String(amount).replace(',', '.')) > 0,
+      category: Boolean(category),
+      tags: tags.length > 0,
+      note: Boolean(note.trim()),
+    };
+    setTplSheet({ name: category || '', pick: has, has, error: null, busy: false });
+  };
+  const submitTemplate = async () => {
+    const name = tplSheet.name.trim();
+    if (!name) { setTplSheet((s) => ({ ...s, error: 'Введите название шаблона' })); return; }
+    setTplSheet((s) => ({ ...s, busy: true, error: null }));
+    try {
+      await saveTemplate(templateFromForm(
+        { type, wallet: walletId, currency: entryCurrency, walletCurrency, amount, category, tags, note },
+        tplSheet.pick,
+        { name },
+      ));
+      setTplSheet(null);
+    } catch {
+      setTplSheet((s) => ({ ...s, busy: false, error: 'Не удалось сохранить шаблон' }));
+    }
   };
 
   const crossCurrency = entryCurrency && walletCurrency && entryCurrency !== walletCurrency;
@@ -112,7 +178,7 @@ export default function AddTransaction() {
     keepFirstPair: editing,
     resetOrderOnPairChange: true,
     initial: () => {
-      if (!editingTx) return initialState();
+      if (!editingTx) return { ...initialState(), out: prefill.amount || '' };
       const inWallet = Math.abs(editingTx.amount);
       return stateFromLegs(editingTx.origCurrency ? editingTx.origAmount : inWallet, inWallet);
     },
@@ -276,6 +342,16 @@ export default function AddTransaction() {
         <h1>{editing ? 'Редактировать' : isExpense ? 'Новый расход' : 'Новый доход'}</h1>
       </header>
 
+      {typeTemplates.length > 0 && (
+        <TemplateStrip
+          className="tpl-strip--form"
+          templates={typeTemplates}
+          categories={categories}
+          wallets={wallets}
+          onTap={applyTemplate}
+        />
+      )}
+
       <form className="form" onSubmit={handleSubmit}>
         <div className="type-switch" role="radiogroup" aria-label="Тип операции">
           {[['expense', 'Расход'], ['income', 'Доход']].map(([value, label]) => (
@@ -387,12 +463,56 @@ export default function AddTransaction() {
         <button type="submit" className="btn btn--block btn--primary" disabled={saving}>
           {saving ? 'Сохраняю…' : 'Сохранить'}
         </button>
+        <button type="button" className="btn btn--block tpl-save-btn" onClick={openTplSheet} disabled={saving}>
+          ☆ Сохранить как шаблон
+        </button>
         {editing && (
           <button type="button" className="btn btn--block btn--danger" onClick={handleDelete} disabled={saving}>
             Удалить операцию
           </button>
         )}
       </form>
+
+      {tplSheet && (
+        <BottomSheet title="Новый шаблон" onClose={() => setTplSheet(null)}>
+          <div className="form tpl-save">
+            <input
+              className="field__input"
+              type="text"
+              placeholder="Название шаблона, например «Кофе»"
+              value={tplSheet.name}
+              onChange={(e) => setTplSheet((s) => ({ ...s, name: e.target.value }))}
+              autoFocus
+            />
+            <div className="field">
+              <span className="field__label">Запомнить в шаблоне ({isExpense ? 'расход' : 'доход'})</span>
+              {[
+                ['wallet', 'Кошелёк', walletId],
+                ['currency', 'Валюта', entryCurrency],
+                ['amount', 'Сумма', amount],
+                ['category', 'Категория', category],
+                ['tags', 'Теги', tags.join(', ')],
+                ['note', 'Заметка', note.trim()],
+              ].filter(([k]) => tplSheet.has[k]).map(([k, label, value]) => (
+                <label key={k} className="tpl-save__row">
+                  <input
+                    type="checkbox"
+                    checked={tplSheet.pick[k]}
+                    onChange={(e) => setTplSheet((s) => ({ ...s, pick: { ...s.pick, [k]: e.target.checked } }))}
+                  />
+                  <span>{label}</span>
+                  <span className="muted tpl-save__value">{value}</span>
+                </label>
+              ))}
+              <span className="muted hint">Не отмеченное останется пустым — его заполните при вводе.</span>
+            </div>
+            {tplSheet.error && <p className="form-error">{tplSheet.error}</p>}
+            <button type="button" className="btn btn--block btn--primary" onClick={submitTemplate} disabled={tplSheet.busy}>
+              Сохранить шаблон
+            </button>
+          </div>
+        </BottomSheet>
+      )}
     </div>
   );
 }

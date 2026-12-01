@@ -7,6 +7,7 @@ import { DEFAULT_BASE_CURRENCY } from '../config';
 import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
 import { normalizeTx } from '../utils/model';
+import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
 const encArch = (v) => (v ? '1' : '');
@@ -21,6 +22,7 @@ const FILES = {
   wallets: 'wallets.csv',
   tags: 'tags.csv',
   settings: 'settings.csv',
+  templates: 'templates.csv',
 };
 
 const TX_COLS = ['id', 'datetime', 'type', 'amount', 'category', 'note', 'tags', 'wallet', 'currency', 'origAmount', 'origCurrency', 'groupId', 'rate'];
@@ -28,6 +30,8 @@ const CAT_COLS = ['id', 'name', 'kind', 'archived', 'icon', 'color'];
 // Кошелёк идентифицируется по имени (колонка A), поле id упразднено.
 const WALLET_COLS = ['name', 'currency', 'archived', 'order', 'kind'];
 const TAG_COLS = ['name', 'archived'];
+// Шаблоны операций: пустая ячейка = поле не задано (см. utils/templates.js).
+const TEMPLATE_COLS = ['id', 'name', 'type', 'wallet', 'currency', 'amount', 'category', 'tags', 'note', 'order'];
 
 const path = (file) => `${FOLDER}/${file}`;
 
@@ -73,6 +77,16 @@ const walletToRow = (w) => [w.name, w.currency, encArch(w.archived), w.order ?? 
 // Старый wallets.csv мог нести 6-ю колонку rate — она упразднена и просто игнорируется.
 const rowToWallet = (r, i) => ({ name: r[0], currency: r[1] || DEFAULT_BASE_CURRENCY, archived: decArch(r[2]), order: Number(r[3]) || i, kind: r[4] || 'cash' });
 
+const templateToRow = (t) => [
+  t.id, t.name, t.type, t.wallet || '', t.currency || '', t.amount ?? '', t.category || '',
+  (t.tags || []).join(', '), t.note || '', t.order ?? 0,
+];
+const rowToTemplate = (r, i) => normalizeTemplate({
+  id: r[0], name: r[1], type: r[2], wallet: r[3], currency: r[4], amount: r[5], category: r[6],
+  tags: (r[7] || '').split(',').map((s) => s.trim()).filter(Boolean), note: r[8],
+  order: r[9] === '' || r[9] == null ? i : Number(r[9]),
+});
+
 async function readAll(file, mapRow) {
   const rows = await readRows(file);
   return rows.slice(1).map(mapRow); // пропускаем заголовок
@@ -105,6 +119,15 @@ export function createDeviceBackend() {
     return Object.fromEntries(rows.map((r) => [r[0], r[1] ?? '']));
   };
 
+  const loadTemplates = async () => sortTemplates((await readAll(FILES.templates, rowToTemplate)).filter((t) => t.id));
+  const saveTemplates = (list) => writeRows(FILES.templates, TEMPLATE_COLS, list.map(templateToRow));
+  // Каскад переименования кошелька/категории/тега в шаблоны.
+  const renameTpl = async (field, oldName, newName) => {
+    const l = await loadTemplates();
+    const changed = new Map(renameInTemplates(l, field, oldName, newName).map((t) => [t.id, t]));
+    if (changed.size) await saveTemplates(l.map((t) => changed.get(t.id) || t));
+  };
+
   const saveTx = (list) => writeRows(FILES.transactions, TX_COLS, list.map(txToRow));
   const saveCats = (list) => writeRows(FILES.categories, CAT_COLS, list.map(catToRow));
   const saveWallets = (list) => writeRows(FILES.wallets, WALLET_COLS, list.map(walletToRow));
@@ -135,8 +158,8 @@ export function createDeviceBackend() {
     },
 
     fetchAll: async () => {
-      const [transactions, categories, wallets, tags, settings] = await Promise.all([
-        loadTx(), loadCats(), loadWallets(), loadTags(), loadSettings(),
+      const [transactions, categories, wallets, tags, settings, templates] = await Promise.all([
+        loadTx(), loadCats(), loadWallets(), loadTags(), loadSettings(), loadTemplates(),
       ]);
       return {
         transactions: transactions.sort((a, b) => (a.date < b.date ? -1 : 1)),
@@ -144,6 +167,7 @@ export function createDeviceBackend() {
         wallets: wallets.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
         tags,
         settings,
+        templates,
       };
     },
 
@@ -170,7 +194,11 @@ export function createDeviceBackend() {
       const l = await loadCats();
       await saveCats(l.map((c) => (byId.has(c.id) ? { ...c, ...byId.get(c.id) } : c)));
     },
-    renameCategory: async (oldName, newName) => { const l = await loadTx(); await saveTx(l.map((t) => (t.category === oldName ? { ...t, category: newName } : t))); },
+    renameCategory: async (oldName, newName) => {
+      const l = await loadTx();
+      await saveTx(l.map((t) => (t.category === oldName ? { ...t, category: newName } : t)));
+      await renameTpl('category', oldName, newName);
+    },
 
     addWallet: async ({ name, currency, kind }) => { const l = await loadWallets(); l.push({ name, currency, archived: false, order: l.length, kind: kind || 'cash' }); await saveWallets(l); },
     updateWallet: async (name, patch) => { const l = await loadWallets(); await saveWallets(l.map((w) => (w.name === name ? { ...w, ...patch } : w))); },
@@ -179,6 +207,7 @@ export function createDeviceBackend() {
       await saveWallets(l.map((w) => (w.name === oldName ? { ...w, name: newName } : w)));
       const txs = await loadTx();
       await saveTx(txs.map((t) => (t.wallet === oldName ? { ...t, wallet: newName } : t)));
+      await renameTpl('wallet', oldName, newName);
     },
     setWalletArchived: async (name, archived) => { const l = await loadWallets(); await saveWallets(l.map((w) => (w.name === name ? { ...w, archived } : w))); },
 
@@ -201,8 +230,17 @@ export function createDeviceBackend() {
           ? { ...t, tags: [...new Set(t.tags.map((x) => (x === oldName ? newName : x)))] }
           : t
       )));
+      await renameTpl('tags', oldName, newName);
     },
 
     setSetting: async (key, value) => { const s = await loadSettings(); s[key] = value; await saveSettings(s); },
+
+    fetchTemplates: loadTemplates,
+    saveTemplate: async (t) => {
+      const l = await loadTemplates();
+      const rec = normalizeTemplate(t);
+      await saveTemplates(l.some((x) => x.id === rec.id) ? l.map((x) => (x.id === rec.id ? rec : x)) : [...l, rec]);
+    },
+    deleteTemplate: async (id) => { const l = await loadTemplates(); await saveTemplates(l.filter((t) => t.id !== id)); },
   };
 }
