@@ -8,7 +8,7 @@ import { newId, todayIso, nowTime } from '../utils/format';
 import { CURRENCIES } from '../utils/currencies';
 import RateField from '../components/RateField';
 import { useRateFields } from '../hooks/useRateFields';
-import { initialState, parsePositive, stateFromLegs } from '../utils/transferRate';
+import { initialState, parsePositive, setMainAmount, stateFromLegs } from '../utils/transferRate';
 import BottomSheet from '../components/BottomSheet';
 import TemplateStrip from '../components/TemplateStrip';
 import { templatePrefill, templateFromForm } from '../utils/templates';
@@ -104,7 +104,10 @@ export default function AddTransaction() {
     [editing, templates, type],
   );
   // Применить шаблон к уже открытой форме: заданные в нём поля заменяют
-  // текущие, незаданные остаются как есть (введённую сумму не теряем).
+  // текущие, незаданные остаются как есть (введённую сумму не теряем). Курса в
+  // шаблоне нет: каждый раз — рыночный на дату формы (режим 'auto'), сумма в
+  // валюте кошелька считается заново. Если шаблон сменил пару валют, курс
+  // новой пары подгрузит смена пары (более поздний запрос побеждает).
   const applyTemplate = (tpl) => {
     const p = templatePrefill(tpl, { wallets, categories, tags: knownTags });
     if (p.wallet) setWalletId(p.wallet);
@@ -114,7 +117,8 @@ export default function AddTransaction() {
     } else if (p.wallet && !entryCurrencyTouched) {
       setEntryCurrency(currencyOf(p.wallet));
     }
-    if (p.amount) setAmount(p.amount);
+    if (p.amount) rf.setAmounts((s) => setMainAmount(s, p.amount, { from: entryCurrency, to: walletCurrency }));
+    rf.restoreRate();
     if (p.category) setCategory(p.category);
     if (p.tags) setTags(p.tags);
     if (p.note) setNote(p.note);
@@ -141,7 +145,7 @@ export default function AddTransaction() {
     setTplSheet((s) => ({ ...s, busy: true, error: null }));
     try {
       await saveTemplate(templateFromForm(
-        { type, wallet: walletId, currency: entryCurrency, amount, category, tags, note },
+        { type, wallet: walletId, currency: entryCurrency, walletCurrency, amount, category, tags, note },
         tplSheet.pick,
         { name },
       ));

@@ -65,6 +65,14 @@ describe('templateFromForm', () => {
     const all = templateFromForm(form, { wallet: true, currency: true, amount: true, category: true, tags: true, note: true }, { name: 'x' });
     expect(all).toMatchObject({ currency: 'USD', category: 'Зарплата', tags: ['a'], note: 'n' });
   });
+  it('чужая валюта едет вместе с суммой; курса и суммы в валюте кошелька нет', () => {
+    const f = { type: 'expense', wallet: 'Драмы', currency: 'EUR', walletCurrency: 'AMD', amount: '12', in: '5040', rate: '420' };
+    const t = templateFromForm(f, { amount: true }, { name: '12 EUR' });
+    expect(t).toMatchObject({ amount: 12, currency: 'EUR', wallet: '' });
+    expect(t).not.toHaveProperty('rate');
+    expect(t).not.toHaveProperty('in');
+    expect(templateFromForm({ ...f, currency: 'AMD' }, { amount: true }, { name: 'x' }).currency).toBe('');
+  });
 });
 
 describe('renameInTemplates', () => {

@@ -81,7 +81,12 @@ export function templateFromForm(form, pick, { id, name, order = 0 } = {}) {
     name,
     type: form.type,
     wallet: pick.wallet ? form.wallet : '',
-    currency: pick.currency ? form.currency : '',
+    // Сумма в шаблоне — в валюте ввода; без валюты она прочиталась бы в валюте
+    // кошелька («12 EUR» стало бы «12 AMD»), поэтому чужая валюта едет вместе с
+    // суммой. Курса и суммы в валюте кошелька в шаблоне нет: при применении курс
+    // берётся рыночный на дату формы.
+    currency: pick.currency || (pick.amount && form.walletCurrency && form.currency !== form.walletCurrency)
+      ? form.currency : '',
     amount: pick.amount ? Number(String(form.amount ?? '').replace(',', '.')) || null : null,
     category: pick.category ? form.category : '',
     tags: pick.tags ? form.tags : [],

@@ -864,6 +864,13 @@ h2 {
   color: var(--accent);
   font-size: 0.8rem;
 }
+/* Откуда курс: «курс на ДД.ММ» / «вручную» / не загрузился. */
+.rate-field__note {
+  font-size: 0.8rem;
+}
+.rate-field__note--error {
+  color: #f59e0b;
+}
 .cat-item__right {
   display: flex;
   align-items: center;

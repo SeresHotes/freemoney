@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
+  applyLoadedRate,
   applyRate,
+  createRequestGate,
+  rateReloadReason,
+  rateSourceLabel,
+  setMainAmount,
+  shortDate,
   currencyDecimals,
   editField,
   effectiveRate,
@@ -186,5 +192,112 @@ describe('stateFromLegs (правка сохранённого перевода)
   });
   it('нулевые ноги — без NaN', () => {
     expect(stateFromLegs(0, 0)).toMatchObject({ out: '', in: '', rate: '' });
+  });
+});
+
+const EUR_AMD = { from: 'EUR', to: 'AMD' };
+
+describe('режим курса: auto / manual', () => {
+  it('рыночный курс — auto с днём курса; пустая форма — auto', () => {
+    expect(initialState().mode).toBe('auto');
+    const s = applyRate(initialState(), 420, EUR_AMD, { rateDate: '2026-11-02' });
+    expect(s).toMatchObject({ mode: 'auto', rateDate: '2026-11-02' });
+    expect(rateSourceLabel(s)).toBe('курс на 02.11');
+  });
+
+  it('курс введён руками — manual', () => {
+    const s = editField(applyRate(initialState(), 420, EUR_AMD), 'rate', '400', EUR_AMD);
+    expect(s).toMatchObject({ mode: 'manual', rateDate: null, k: 400 });
+    expect(rateSourceLabel(s)).toBe('вручную');
+  });
+
+  it('курс пересчитан из двух введённых сумм — manual', () => {
+    let s = applyRate(initialState(), 420, EUR_AMD);
+    s = editField(s, 'out', '12', EUR_AMD); // пересчитается in
+    expect(s.mode).toBe('auto');
+    s = editField(s, 'in', '5000', EUR_AMD); // пересчитается курс
+    expect(s).toMatchObject({ mode: 'manual', in: '5000' });
+    expect(s.k).toBeCloseTo(5000 / 12);
+  });
+
+  it('правка суммы при рыночном курсе курс не трогает — режим остаётся auto', () => {
+    let s = applyRate(initialState(), 420, EUR_AMD);
+    s = editField(s, 'in', '5040', EUR_AMD); // пересчитается out
+    expect(s).toMatchObject({ mode: 'auto', out: '12', k: 420 });
+  });
+
+  it('сохранённая операция — manual (курс из её сумм)', () => {
+    expect(stateFromLegs(12, 5040).mode).toBe('manual');
+  });
+
+  it('«Восстановить курс» возвращает auto', () => {
+    let s = editField(applyRate(initialState(), 420, EUR_AMD), 'rate', '400', EUR_AMD);
+    s = applyRate(s, 430, EUR_AMD, { rateDate: '2026-12-01' });
+    expect(s).toMatchObject({ mode: 'auto', k: 430, rateDate: '2026-12-01' });
+  });
+});
+
+describe('курс следует за датой', () => {
+  it('новый курс на дату пересчитывает давнее из двух сумм, а не только что введённую', () => {
+    let s = applyRate(initialState(), 420, EUR_AMD, { rateDate: '2026-12-02' });
+    s = editField(s, 'out', '12', EUR_AMD);
+    expect(s.in).toBe('5040');
+    // сменили дату — курс на месяц назад
+    s = applyLoadedRate(s, 410, EUR_AMD, { onlyIfAuto: true, rateDate: '2026-11-02' });
+    expect(s).toMatchObject({ out: '12', in: '4920', k: 410, mode: 'auto' });
+
+    // пользователь ввёл сумму в валюте кошелька — она свежее, пересчитается out
+    s = editField(s, 'in', '4100', EUR_AMD);
+    s = applyLoadedRate(s, 400, EUR_AMD, { onlyIfAuto: true, rateDate: '2026-10-02' });
+    expect(s).toMatchObject({ in: '4100', out: '10.25', k: 400 });
+  });
+
+  it('ручной курс ответ «по дате» не затирает', () => {
+    const s = editField(applyRate(initialState(), 420, EUR_AMD), 'rate', '400', EUR_AMD);
+    expect(applyLoadedRate(s, 410, EUR_AMD, { onlyIfAuto: true })).toBe(s);
+    // а «Восстановить курс» (без onlyIfAuto) — ставит
+    expect(applyLoadedRate(s, 410, EUR_AMD).k).toBe(410);
+  });
+
+  it('rateReloadReason: дата — только в auto, пара — всегда, первая пара правки — нет', () => {
+    const a = { pair: 'EUR>AMD', date: '2026-12-02' };
+    const d = { pair: 'EUR>AMD', date: '2026-11-02' };
+    const p = { pair: 'USD>AMD', date: '2026-12-02' };
+    expect(rateReloadReason(null, a)).toBe('pair');
+    expect(rateReloadReason(null, a, { keepFirstPair: true })).toBeNull();
+    expect(rateReloadReason(a, d, { mode: 'auto' })).toBe('date');
+    expect(rateReloadReason(a, d, { mode: 'manual' })).toBeNull();
+    expect(rateReloadReason(a, p, { mode: 'manual' })).toBe('pair');
+    expect(rateReloadReason(a, { ...a })).toBeNull();
+    expect(rateReloadReason(a, { pair: '', date: 'x' })).toBeNull();
+  });
+
+  it('гонки: применяется только ответ на последний запрос', () => {
+    const gate = createRequestGate();
+    const first = gate.start(); // курс на 02.11
+    const second = gate.start(); // быстро сменили дату на 03.11
+    expect(gate.isLatest(first)).toBe(false);
+    expect(gate.isLatest(second)).toBe(true);
+    gate.cancel(); // пара стала одной валютой — ждать нечего
+    expect(gate.isLatest(second)).toBe(false);
+  });
+
+  it('shortDate', () => {
+    expect(shortDate('2026-11-02')).toBe('02.11');
+    expect(shortDate('')).toBe('');
+  });
+});
+
+describe('шаблон', () => {
+  it('сумма шаблона пересчитывает сумму в валюте кошелька, а не курс', () => {
+    let s = applyRate(initialState(), 420, EUR_AMD);
+    s = editField(s, 'out', '10', EUR_AMD);
+    s = editField(s, 'in', '4300', EUR_AMD); // курс пересчитан → manual, in свежее всех
+    s = setMainAmount(s, '12', EUR_AMD);
+    expect(s.out).toBe('12');
+    expect(s.in).toBe('5160'); // по прежнему курсу, до подгрузки рыночного
+    // следом — рыночный курс на дату формы, режим auto
+    s = applyRate(s, 420, EUR_AMD, { rateDate: '2026-12-02' });
+    expect(s).toMatchObject({ out: '12', in: '5040', mode: 'auto' });
   });
 });
