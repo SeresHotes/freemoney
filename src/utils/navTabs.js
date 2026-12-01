@@ -51,24 +51,46 @@ export function moreSections(ids) {
   return NAV_SECTIONS.filter((s) => !shown.has(s.id));
 }
 
-// Включить/выключить раздел. Включённый дописывается в конец; сверх лимита
-// и выключение последнего — без изменений (хоть один слот должен остаться).
-export function toggleNavTab(ids, id) {
+// Поставить раздел `id` в нижнее меню на позицию `index` (0 — левее всех;
+// больше длины — в конец) или, при `index === null`, убрать в «Ещё».
+// Раздел, уже стоящий внизу, переезжает (перестановка). Если внизу уже полно
+// и туда ставят новый, последний из остальных уезжает в «Ещё» (вытеснение).
+// Последний раздел внизу в «Ещё» не уходит — хоть один слот должен остаться.
+export function placeNavTab(ids, id, index) {
   const cur = normalizeNavTabs(ids);
-  if (cur.includes(id)) return cur.length > 1 ? cur.filter((x) => x !== id) : cur;
-  if (!BY_ID[id] || cur.length >= NAV_MAX_SLOTS) return cur;
-  return [...cur, id];
+  if (!BY_ID[id]) return cur;
+  const others = cur.filter((x) => x !== id);
+  if (index === null || index === undefined) {
+    return cur.includes(id) && others.length ? others : cur;
+  }
+  const k = Math.max(0, Math.min(Number.isFinite(index) ? Math.trunc(index) : others.length, others.length));
+  const next = [...others.slice(0, k), id, ...others.slice(k)];
+  if (next.length > NAV_MAX_SLOTS) {
+    // Вытесняем последний раздел, кроме только что поставленного.
+    let drop = next.length - 1;
+    if (next[drop] === id) drop -= 1;
+    next.splice(drop, 1);
+  }
+  return next;
 }
 
-// Сдвинуть раздел на dir (−1 — левее, +1 — правее).
-export function moveNavTab(ids, id, dir) {
+// Разделы, которые ушли из нижнего меню при переходе prev → next (для
+// подсказки «… уехал в „Ещё“»).
+export function evictedNavTabs(prev, next, movedId) {
+  const after = new Set(normalizeNavTabs(next));
+  return normalizeNavTabs(prev).filter((x) => x !== movedId && !after.has(x));
+}
+
+// Шаг с клавиатуры (↑/↓ на ручке) по общему списку «внизу | разделитель |
+// в „Ещё“»: внутри нижнего меню — перестановка с соседом, с края нижнего
+// меню вниз — в «Ещё», из «Ещё» вверх — в конец нижнего меню (с вытеснением).
+// Порядок в «Ещё» фиксированный (как у ссылок в настройках).
+export function stepNavTab(ids, id, dir) {
   const cur = normalizeNavTabs(ids);
   const i = cur.indexOf(id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= cur.length) return cur;
-  const next = [...cur];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
+  if (i < 0) return dir < 0 ? placeNavTab(cur, id, cur.length) : cur;
+  if (dir < 0) return i > 0 ? placeNavTab(cur, id, i - 1) : cur;
+  return i < cur.length - 1 ? placeNavTab(cur, id, i + 1) : placeNavTab(cur, id, null);
 }
 
 // Раскладка вокруг центральной кнопки: слоты + «Ещё» поровну по сторонам,
