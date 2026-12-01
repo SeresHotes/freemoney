@@ -9,6 +9,9 @@ import { useNetWorth } from '../hooks/useNetWorth';
 import { IS_DEV_CHANNEL } from '../config';
 import CategoryRing from '../components/CategoryRing';
 import BottomSheet from '../components/BottomSheet';
+import TemplateStrip from '../components/TemplateStrip';
+import CategoryIcon from '../components/CategoryIcon';
+import { templateCurrency } from '../utils/templates';
 
 // Иконка-контур 24×24 (стрелки, плюс/минус): в отличие от символов шрифта
 // («‹», «−»), всегда ровно по центру по вертикали.
@@ -43,7 +46,7 @@ function lsWrite(key, value) {
 const PERIODS = { month: 'Месяц', year: 'Год', all: 'Всё время' };
 
 export default function Home() {
-  const { transactions, wallets, categories, baseCurrency } = useApp();
+  const { transactions, wallets, categories, templates, baseCurrency, deleteTemplate } = useApp();
   const navigate = useNavigate();
   const { sum: netWorth, ratesNote, toBase } = useNetWorth();
 
@@ -185,6 +188,19 @@ export default function Home() {
     return `/add/${type}${q ? `?${q}` : ''}`;
   };
 
+  // Шаблоны: тап — форма операции, заполненная по шаблону (сохранять всё равно
+  // кнопкой «Сохранить»), удержание — меню шаблона. Кошелёк шаблона важнее
+  // выбранного на главной; не задан — берётся выбранный.
+  const [heldTpl, setHeldTpl] = useState(null);
+  const tplUrl = (t) => addUrl(t.type, `tpl=${encodeURIComponent(t.id)}`);
+  const heldCat = heldTpl && categories.find((c) => c.name === heldTpl.category);
+  const heldCur = heldTpl && templateCurrency(heldTpl, wallets);
+  const removeHeld = async () => {
+    if (!window.confirm(`Удалить шаблон «${heldTpl.name}»?`)) return;
+    await deleteTemplate(heldTpl.id);
+    setHeldTpl(null);
+  };
+
   // Главный экран всегда помещается в окно без прокрутки: сверху — плашка
   // периода, кольцо расходов с подписями категорий (тянется на свободное
   // место), ниже — кнопки.
@@ -236,6 +252,16 @@ export default function Home() {
         )}
       </section>
 
+      {templates.length > 0 && (
+        <TemplateStrip
+          templates={templates}
+          categories={categories}
+          wallets={wallets}
+          onTap={(t) => navigate(tplUrl(t))}
+          onHold={setHeldTpl}
+        />
+      )}
+
       <section className="home__actions">
         <button className="btn btn--expense" onClick={() => navigate(addUrl('expense'))}>
           <Icon d="M5 12h14" /> Расход
@@ -257,6 +283,31 @@ export default function Home() {
           </button>
         ))}
       </section>
+
+      {heldTpl && (
+        <BottomSheet title="Шаблон" onClose={() => setHeldTpl(null)}>
+          <div className="tpl-sheet__head">
+            <span className="tpl-sheet__icon">
+              <CategoryIcon icon={heldCat?.icon || DEFAULT_ICON} color={heldCat?.color} />
+            </span>
+            <div className="tpl-sheet__info">
+              <div className="tpl-sheet__name">{heldTpl.name}</div>
+              <div className="muted tpl-sheet__meta">
+                {heldTpl.type === 'income' ? 'Доход' : 'Расход'} · {heldTpl.category || 'категория при вводе'} · {heldTpl.wallet || 'любой кошелёк'}
+                {heldTpl.tags.length > 0 && ` · #${heldTpl.tags.join(' #')}`}
+              </div>
+            </div>
+            <span className="tpl-sheet__amount">
+              {heldTpl.amount ? formatAmount(heldTpl.amount, heldCur) : 'сумма при вводе'}
+            </span>
+          </div>
+          <div className="tpl-sheet__actions">
+            <button className="btn btn--block btn--primary" onClick={() => navigate(tplUrl(heldTpl))}>📝 Открыть в форме</button>
+            <button className="btn btn--block" onClick={() => navigate(`/templates/${encodeURIComponent(heldTpl.id)}/edit`)}>✏️ Изменить шаблон</button>
+            <button className="btn btn--block btn--danger" onClick={removeHeld}>Удалить шаблон</button>
+          </div>
+        </BottomSheet>
+      )}
 
       {sheetOpen && (
         <BottomSheet title="Что показывать" onClose={() => setSheetOpen(false)}>
