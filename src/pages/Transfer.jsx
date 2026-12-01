@@ -4,6 +4,7 @@ import BackButton from '../components/BackButton';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { getRate } from '../api/rates';
+import { convertInput } from '../utils/finance';
 
 export default function Transfer() {
   const { wallets, transactions, addTransfer, updateTransfer, deleteTransaction } = useApp();
@@ -63,9 +64,9 @@ export default function Transfer() {
     if (!different || !amountOut || amountInTouched) return;
     let cancelled = false;
     getRate(from.currency, to.currency, date).then((rate) => {
-      if (cancelled || rate == null || amountInTouched) return;
-      const v = Number(String(amountOut).replace(',', '.')) * rate;
-      setAmountIn(v ? v.toFixed(2) : '');
+      if (cancelled || amountInTouched) return;
+      // Курса нет — поле пустым (а не копией суммы списания 1:1 из той же валюты).
+      setAmountIn(convertInput(amountOut, rate));
     });
     return () => { cancelled = true; };
   }, [different, amountOut, from, to, date, amountInTouched]);
