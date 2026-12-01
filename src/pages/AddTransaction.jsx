@@ -91,27 +91,6 @@ export default function AddTransaction() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
-  // Сумма в валюте ввода (out) — курс — сумма в валюте кошелька (in): та же
-  // очередь пересчёта, что у перевода (utils/transferRate.js). Поля курса и
-  // суммы в валюте кошелька видны, только когда валюты разные; иначе in = out.
-  // amount в сторе знаковый (расход < 0) — в полях ВЕЛИЧИНЫ. При правке курс —
-  // из сохранённых сумм (origAmount → amount), рыночный не подставляется.
-  const rf = useRateFields({
-    from: entryCurrency,
-    to: walletCurrency,
-    date,
-    keepFirstPair: editing,
-    resetOrderOnPairChange: true,
-    initial: () => {
-      if (!editingTx) return { ...initialState(), out: prefill.amount || '' };
-      const inWallet = Math.abs(editingTx.amount);
-      return stateFromLegs(editingTx.origCurrency ? editingTx.origAmount : inWallet, inWallet);
-    },
-  });
-  const { amounts, edit, calcClass, calcHint, focusProps } = rf;
-  const amount = amounts.out;
-  const setAmount = edit('out');
-
   const changeWallet = (id) => {
     // Валюту ввода, выбранную руками, не сбрасываем; иначе — валюта нового
     // кошелька. Сумму в валюте кошелька пересчитает смена пары валют.
@@ -173,6 +152,27 @@ export default function AddTransaction() {
   };
 
   const crossCurrency = entryCurrency && walletCurrency && entryCurrency !== walletCurrency;
+
+  // Сумма в валюте ввода (out) — курс — сумма в валюте кошелька (in): та же
+  // очередь пересчёта, что у перевода (utils/transferRate.js). Поля курса и
+  // суммы в валюте кошелька видны, только когда валюты разные; иначе in = out.
+  // amount в сторе знаковый (расход < 0) — в полях ВЕЛИЧИНЫ. При правке курс —
+  // из сохранённых сумм (origAmount → amount), рыночный не подставляется.
+  const rf = useRateFields({
+    from: entryCurrency,
+    to: walletCurrency,
+    date,
+    keepFirstPair: editing,
+    resetOrderOnPairChange: true,
+    initial: () => {
+      if (!editingTx) return { ...initialState(), out: prefill.amount || '' };
+      const inWallet = Math.abs(editingTx.amount);
+      return stateFromLegs(editingTx.origCurrency ? editingTx.origAmount : inWallet, inWallet);
+    },
+  });
+  const { amounts, edit, calcClass, calcHint, focusProps } = rf;
+  const amount = amounts.out;
+  const setAmount = edit('out');
 
   // Быстрые суммы: весь баланс кошелька — в валюте кошелька и (по курсу формы,
   // пока его нет — по рыночному) в валюте ввода.
