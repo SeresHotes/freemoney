@@ -864,12 +864,6 @@ h2 {
   color: var(--accent);
   font-size: 0.8rem;
 }
-.conversion {
-  background: var(--surface);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius);
-  padding: 0.75rem;
-}
 .cat-item__right {
   display: flex;
   align-items: center;
