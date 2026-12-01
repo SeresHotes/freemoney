@@ -175,3 +175,25 @@ export function debtRowLabel(cashOut, balBefore) {
   if (cashOut) return balBefore < 0 ? 'Погашение долга' : 'Дал в долг';
   return balBefore > 0 ? 'Возврат долга' : 'Взял в долг';
 }
+
+// Сумма операции в базовой валюте (знаковая) или null, если курса нет.
+// toBase(amount, cur) — конвертер текущих курсов (useBaseRates); t.currency —
+// валюта кошелька (AppContext.loadData сверяет её с кошельком). Если операцию
+// вводили прямо в базовой валюте (origCurrency === base), берём введённую сумму —
+// она точная, без двойного пересчёта «база → кошелёк → база» по разным курсам.
+export function txAmountInBase(t, toBase, base) {
+  const orig = Math.abs(Number(t.origAmount));
+  if (orig && t.origCurrency && base && t.origCurrency.toLowerCase() === base.toLowerCase()) {
+    return signedDelta(t) < 0 ? -orig : orig;
+  }
+  return toBase(t.amount, t.currency);
+}
+
+// Сумма в другой валюте по курсу — строкой для поля формы (2 знака). '' — если
+// сумма не введена или курса нет: подставлять «как есть» (1:1) нельзя.
+export function convertInput(amountText, rate) {
+  const value = Number(String(amountText ?? '').replace(',', '.'));
+  if (!value || !(rate > 0)) return '';
+  const converted = value * rate;
+  return converted ? converted.toFixed(2) : '';
+}

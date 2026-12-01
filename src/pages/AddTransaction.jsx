@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import CategoryIcon from '../components/CategoryIcon';
 import { useApp } from '../context/AppContext';
 import { newId, todayIso, nowTime } from '../utils/format';
 import { CURRENCIES } from '../utils/currencies';
-import { getRate } from '../api/rates';
-import { lastEntryCurrency } from '../utils/finance';
+import { useRate } from '../hooks/useRate';
+import { convertInput, lastEntryCurrency } from '../utils/finance';
 import EditAdjustment from './EditAdjustment';
 import EditInterest from './EditInterest';
 
@@ -67,11 +67,11 @@ export default function AddTransaction() {
   );
   // Валюту выбрали руками — при смене кошелька её не трогаем.
   const [entryCurrencyTouched, setEntryCurrencyTouched] = useState(editing);
-  const [walletAmount, setWalletAmount] = useState(() =>
-    editingTx?.origCurrency ? String(Math.abs(editingTx.amount)) : '',
-  );
-  const [walletAmountTouched, setWalletAmountTouched] = useState(Boolean(editingTx?.origCurrency));
-  const [rateInfo, setRateInfo] = useState(null);
+  // Сумма в валюте кошелька, вписанная руками (walletAmountTouched); иначе она
+  // считается из суммы ввода по курсу прямо при рендере — без отставания от
+  // последних введённых цифр и без курса прежней пары валют.
+  const [walletAmount, setWalletAmount] = useState('');
+  const [walletAmountTouched, setWalletAmountTouched] = useState(false);
 
   // Новая операция может прийти с предвыбранной категорией (?category=… —
   // тап по категории на кольце главного экрана), если она доступна для типа.
@@ -97,23 +97,18 @@ export default function AddTransaction() {
 
   const crossCurrency = entryCurrency && walletCurrency && entryCurrency !== walletCurrency;
 
-  useEffect(() => {
-    if (!crossCurrency || !amount) {
-      setRateInfo(null);
-      return;
-    }
-    let cancelled = false;
-    getRate(entryCurrency, walletCurrency, date).then((rate) => {
-      if (cancelled) return;
-      if (rate == null) { setRateInfo({ error: true }); return; }
-      setRateInfo({ rate });
-      if (!walletAmountTouched) {
-        const converted = Number(String(amount).replace(',', '.')) * rate;
-        setWalletAmount(converted ? converted.toFixed(2) : '');
-      }
-    });
-    return () => { cancelled = true; };
-  }, [crossCurrency, amount, entryCurrency, walletCurrency, date, walletAmountTouched]);
+  // Правка операции в чужой валюте: пока валюты те же, действует курс, по
+  // которому её записали (сумма списания могла быть вписана руками), — при
+  // изменении суммы ввода списание пересчитывается по нему, а не остаётся старым.
+  const storedRate = editingTx?.origCurrency && editingTx.origAmount
+    && entryCurrency === editingTx.origCurrency && walletCurrency === editingTx.currency
+    ? Math.abs(editingTx.amount) / Math.abs(editingTx.origAmount) : null;
+  const market = useRate(crossCurrency && !storedRate ? entryCurrency : '', walletCurrency, date);
+  const rate = storedRate || market.rate;
+  // Сумму ввода не меняли — списание то же, что записано (без округления курса).
+  const unchangedEdit = storedRate && Number(String(amount).replace(',', '.')) === Math.abs(editingTx.origAmount);
+  const shownWalletAmount = walletAmountTouched ? walletAmount
+    : unchangedEdit ? String(Math.abs(editingTx.amount)) : convertInput(amount, rate);
 
   // Теги — управляемый словарь: выбираем готовые чипами, новые заводятся на странице «Теги».
   // Архивные (archived) теги в подсказки не попадают.
@@ -211,9 +206,11 @@ export default function AddTransaction() {
     let origAmount = null;
     let origCurrency = '';
     if (crossCurrency) {
-      finalAmount = Number(String(walletAmount).replace(',', '.'));
+      finalAmount = Number(String(shownWalletAmount).replace(',', '.'));
       if (!finalAmount || finalAmount <= 0) {
-        setFormError(`Укажите сумму в валюте кошелька (${walletCurrency})`);
+        setFormError(market.loading
+          ? 'Курс ещё загружается — подождите секунду'
+          : `Укажите сумму в валюте кошелька (${walletCurrency})`);
         return;
       }
       origAmount = value;
@@ -282,10 +279,11 @@ export default function AddTransaction() {
           <label className="field conversion">
             <span className="field__label">
               Списать с кошелька, {walletCurrency}
-              {rateInfo?.rate && <span className="muted"> · курс 1 {entryCurrency} ≈ {rateInfo.rate.toFixed(4)} {walletCurrency}</span>}
-              {rateInfo?.error && <span className="form-error"> · курс не загрузился, впишите вручную</span>}
+              {rate && <span className="muted"> · курс 1 {entryCurrency} ≈ {rate.toFixed(4)} {walletCurrency}</span>}
+              {market.loading && !walletAmountTouched && <span className="muted"> · загружаю курс…</span>}
+              {market.error && !storedRate && <span className="form-error"> · курс не загрузился, впишите вручную</span>}
             </span>
-            <input className="field__input" type="text" inputMode="decimal" placeholder={`Сумма в ${walletCurrency}`} value={walletAmount} onChange={(e) => { setWalletAmount(e.target.value); setWalletAmountTouched(true); }} />
+            <input className="field__input" type="text" inputMode="decimal" placeholder={`Сумма в ${walletCurrency}`} value={shownWalletAmount} onChange={(e) => { setWalletAmount(e.target.value); setWalletAmountTouched(true); }} />
           </label>
         )}
 

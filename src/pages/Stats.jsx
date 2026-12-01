@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { monthLabel, dayLabel, compactNumber, rangeLabel } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
 import {
-  isIncome, isExpense, matchesFilters,
+  isIncome, isExpense, matchesFilters, txAmountInBase,
   buildCategoryTimeSeries, totalsByCategory,
 } from '../utils/finance';
 import { useBaseRates } from '../hooks/useBaseRates';
@@ -96,7 +96,7 @@ export default function Stats() {
   // Для сумм и графиков нужна ВЕЛИЧИНА (amount теперь знаковый: расход < 0).
   // Доход/расход разводятся по типу, поэтому по модулю — корректно для всех агрегатов.
   const toDisplay = (t) => {
-    const v = singleWallet ? t.amount : toBase(t.amount, t.currency);
+    const v = singleWallet ? t.amount : txAmountInBase(t, toBase, baseCurrency);
     return v == null ? null : Math.abs(v);
   };
 
@@ -111,11 +111,15 @@ export default function Stats() {
     [transactions, cats, tagSel, wals, from, to],
   );
 
+  // Операции без курса (курсы ещё не загружены / офлайн без кэша) в суммы не
+  // попадают — показываем пометку, а не молча занижаем итоги.
+  const skipped = !singleWallet && scoped.some((t) => toDisplay(t) == null);
+
   const income = scoped.filter(isIncome).reduce((s, t) => s + (toDisplay(t) || 0), 0);
   const expense = scoped.filter(isExpense).reduce((s, t) => s + (toDisplay(t) || 0), 0);
 
   // Суммы по категориям выбранного вида (расходы или доходы).
-  const byCategory = useMemo(() => totalsByCategory(scoped, toDisplay, matchKind), [scoped, matchKind, singleWallet, toBase]);
+  const byCategory = useMemo(() => totalsByCategory(scoped, toDisplay, matchKind), [scoped, matchKind, singleWallet, toBase, baseCurrency]);
   const iconByCategory = useMemo(() => new Map(categories.map((c) => [c.name, c.icon])), [categories]);
   const colorByCategory = useMemo(
     () => new Map(categories.filter((c) => c.color).map((c) => [c.name, c.color])),
@@ -138,7 +142,7 @@ export default function Stats() {
         : monthLabel(b.key).replace(/ \d{4}$/, ''),
     }));
     return { series: seriesList, catTrend: data };
-  }, [scoped, byCategory, colorByCategory, granularity, matchKind, singleWallet, toBase]);
+  }, [scoped, byCategory, colorByCategory, granularity, matchKind, singleWallet, toBase, baseCurrency]);
 
   const fmt = (v) => formatAmount(v, displayCurrency);
   const periodLabel = rangeLabel(from, to);
@@ -175,6 +179,7 @@ export default function Stats() {
           <div className="stats-summary__cell"><span className="muted">Расходы</span><strong className="tx-item__amount--expense">{fmt(expense)}</strong></div>
           <div className="stats-summary__cell"><span className="muted">Баланс</span><strong>{fmt(income - expense)}</strong></div>
         </div>
+        {skipped && <p className="muted" style={{ marginTop: '0.5rem' }}>Без части операций: для их валюты нет курса</p>}
       </section>
 
       <section>
