@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import BackButton from '../components/BackButton';
+import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
 import { DEFAULT_ICON } from '../api/defaults';
 import { useApp } from '../context/AppContext';
@@ -226,11 +226,8 @@ export default function Transactions() {
   return (
     <div className="page">
       {/* Кнопка «Назад» — только когда пришли сюда по фильтру (тап по категории
-          или кошельку с главной/из списков), а не через нижнее меню. */}
-      <header className={`page__header${activeCount ? ' page__header--with-back' : ''}`}>
-        {activeCount > 0 && <BackButton />}
-        <h1>Операции</h1>
-      </header>
+          или кошельку с главной/из списков) или раздела нет в нижнем меню. */}
+      <SectionHeader id="transactions" title="Операции" back={activeCount > 0} fallback={activeCount > 0 ? '/' : '/settings'} />
 
       <input
         className="field__input"

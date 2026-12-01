@@ -1109,8 +1109,16 @@ h2 {
 .kb-open .navbar {
   display: none;
 }
+/* Половины по сторонам от центральной кнопки — она всегда посередине,
+   сколько бы слотов ни выбрал пользователь (utils/navTabs.js). */
+.navbar__side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
 .navbar__item {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1125,6 +1133,12 @@ h2 {
 }
 .navbar__icon {
   font-size: 1.3rem;
+}
+.navbar__label {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* «Главная» — большая круглая кнопка посередине, вписана в панель. Поднята
    так, чтобы домик был на одной высоте с иконками соседних кнопок (у них под
@@ -2051,4 +2065,30 @@ code {
 }
 .amount-input__chip {
   touch-action: manipulation;
+}
+
+/* Настройка нижнего меню (NavSettings). Строки — как у шаблонов. */
+.nav-list {
+  margin-top: 0;
+}
+.nav-row {
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding-left: 0.85rem;
+}
+.nav-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-row__action {
+  padding: 0.5rem 0.6rem;
+}
+.nav-row__action:last-child {
+  margin-right: 0.35rem;
+}
+.nav-row__action:disabled {
+  opacity: 0.35;
 }

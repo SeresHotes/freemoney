@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BackButton from '../components/BackButton';
+import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
 import { useApp } from '../context/AppContext';
 
@@ -21,10 +21,7 @@ export default function Categories() {
 
   return (
     <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton fallback="/settings" />
-        <h1>Категории</h1>
-      </header>
+      <SectionHeader id="categories" title="Категории" />
 
       <button className="btn btn--block btn--primary" onClick={() => navigate('/categories/new')}>
         ➕ Добавить категорию

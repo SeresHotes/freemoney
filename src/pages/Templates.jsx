@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import BackButton from '../components/BackButton';
+import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
@@ -14,10 +14,7 @@ export default function Templates() {
   const catOf = new Map(categories.map((c) => [c.name, c]));
   return (
     <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton fallback="/settings" />
-        <h1>Шаблоны</h1>
-      </header>
+      <SectionHeader id="templates" title="Шаблоны" />
 
       <button className="btn btn--block btn--primary" onClick={() => navigate('/templates/new')}>+ Новый шаблон</button>
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BackButton from '../components/BackButton';
+import SectionHeader from '../components/SectionHeader';
 import { useApp } from '../context/AppContext';
 
 export default function Tags() {
@@ -86,10 +86,7 @@ export default function Tags() {
 
   return (
     <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton fallback="/settings" />
-        <h1>Теги</h1>
-      </header>
+      <SectionHeader id="tags" title="Теги" />
 
       <form className="form form--inline" onSubmit={submit}>
         <input className="field__input" type="text" placeholder="Новый тег" value={name} onChange={(e) => setName(e.target.value)} />
