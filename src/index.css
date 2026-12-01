@@ -2129,25 +2129,6 @@ code {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.nav-row__action {
-  flex: 0 0 auto;
-  min-height: 2.75rem;
-  min-width: 6.5rem;
-  margin-right: 0.4rem;
-  padding: 0 0.85rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.nav-row__action:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
 .nav-row--drag {
   z-index: 2;
   border-color: var(--accent);

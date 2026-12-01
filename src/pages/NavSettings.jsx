@@ -8,8 +8,8 @@ import {
 
 // Настройка нижнего меню. Один список с разделителем: над ним — разделы в
 // нижнем меню (сверху вниз = слева направо), под ним — в «Ещё». Строки
-// перетаскиваются за ручку ⠿ (pointer events: мышь, палец, перо), а без
-// перетаскивания — кнопкой «В меню» / «В „Ещё“» или стрелками ↑/↓ на ручке.
+// перетаскиваются за ручку ⠿ (pointer events: мышь, палец, перо); с клавиатуры —
+// стрелками ↑/↓ на ручке.
 // Вся логика перестановки — чистые функции в utils/navTabs.js.
 
 const DIVIDER = '|';
@@ -199,7 +199,6 @@ export default function NavSettings() {
     commit(stepNavTab(baseRef.current, id, dir), id);
   };
 
-  let inMenu = true;
   return (
     <div className="page">
       <header className="page__header page__header--with-back">
@@ -215,7 +214,6 @@ export default function NavSettings() {
       <ul className="nav-list">
         {rows.map((key) => {
           if (key === DIVIDER) {
-            inMenu = false;
             return (
               <li key={DIVIDER} ref={(el) => { rowRefs.current[DIVIDER] = el; }} className="nav-divider">
                 <h2 className="section-title">В «Ещё»</h2>
@@ -223,8 +221,6 @@ export default function NavSettings() {
             );
           }
           const s = LABEL[key];
-          const here = inMenu;
-          const isLast = here && shownCount <= 1;
           return (
             <li
               key={key}
@@ -243,14 +239,6 @@ export default function NavSettings() {
                 ⠿
               </button>
               <span className="nav-row__name">{s.icon} {s.label}</span>
-              <button
-                type="button"
-                className="nav-row__action"
-                disabled={busy || isLast}
-                onClick={() => commit(placeNavTab(base, key, here ? null : Infinity), key)}
-              >
-                {here ? 'В «Ещё»' : 'В меню'}
-              </button>
             </li>
           );
         })}
