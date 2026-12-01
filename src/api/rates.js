@@ -93,26 +93,44 @@ export async function getLatestRates(base) {
 
 // Карта курсов { код: курс } для базовой валюты на дату (или на сегодня).
 // date === 'latest' | 'YYYY-MM-DD'. Возвращает { ...rates } либо null при сбое.
+// Сегодня и будущие даты — это текущие курсы: архивной версии на сегодня ещё
+// может не быть (публикуется раз в сутки), а на будущее её нет никогда. Если
+// архивный курс на прошлую дату не достать (нет сети) — берём текущие, чтобы
+// операция не осталась вовсе без курса.
 export async function getRatesMap(base, date = 'latest') {
   const lower = base.toLowerCase();
-  if (date === 'latest') return (await getLatestRates(lower))?.map ?? null;
+  if (date === 'latest' || !date || date >= todayIso()) return (await getLatestRates(lower))?.map ?? null;
   const cached = readCache(lower, date);
   if (cached) return cached;
   const map = await fetchMap(lower, date);
-  if (map) writeCache(lower, date, map);
-  return map;
+  if (map) {
+    writeCache(lower, date, map);
+    return map;
+  }
+  return (await getLatestRates(lower))?.map ?? null;
 }
 
-// Курс: сколько единиц `to` за 1 единицу `from` на дату.
+// Курс: сколько единиц `to` за 1 единицу `from` на дату. Коды валют — без учёта
+// регистра. null — курс неизвестен (никогда не 1:1 «по умолчанию»).
 export async function getRate(from, to, date = 'latest') {
-  if (from === to) return 1;
+  if (!from || !to) return null;
+  if (from.toLowerCase() === to.toLowerCase()) return 1;
   const map = await getRatesMap(from, date);
   const rate = map?.[to.toLowerCase()];
-  return typeof rate === 'number' ? rate : null;
+  return typeof rate === 'number' && rate > 0 ? rate : null;
 }
 
 // Конвертация суммы. Возвращает null, если курс недоступен.
 export async function convert(amount, from, to, date = 'latest') {
   const rate = await getRate(from, to, date);
   return rate == null ? null : amount * rate;
+}
+
+// Перевод суммы в базовую валюту по карте текущих курсов базовой валюты
+// ({ код: сколько единиц кода за 1 единицу базы }). null — курса нет.
+export function toBaseAmount(amount, cur, base, ratesMap) {
+  if (!cur || !base || cur.toLowerCase() === base.toLowerCase()) return amount;
+  const rate = ratesMap?.[cur.toLowerCase()];
+  if (typeof rate !== 'number' || !(rate > 0)) return null;
+  return amount / rate;
 }

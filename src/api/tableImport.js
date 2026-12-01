@@ -440,10 +440,17 @@ export function planTableImport(records, current, baseCurrency) {
 
     if (r.type === 'transfer') {
       ensureWallet(r.transferTo);
+      const toCurrency = walletCurrency(r.transferTo);
+      // Между кошельками в разных валютах сумма зачисления обязательна: без неё
+      // раньше зачислялось столько же единиц другой валюты (молча 1:1).
+      if (r.transferAmount == null && toCurrency.toLowerCase() !== currency.toLowerCase()) {
+        problems.push({ line: r.line, reason: `перевод ${currency} → ${toCurrency}: укажите transfer_amount — сумму зачисления в ${toCurrency}` });
+        continue;
+      }
       const inAmount = r.transferAmount ?? Math.abs(r.amount);
       const twin = {
         ...base, id: `${id}-in`, amount: inAmount, groupId: id,
-        wallet: walletName(r.transferTo), currency: walletCurrency(r.transferTo),
+        wallet: walletName(r.transferTo), currency: toCurrency,
       };
       transactions.push({ ...base, groupId: id }, twin);
       transfers += 1;
