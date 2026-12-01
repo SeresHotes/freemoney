@@ -121,7 +121,7 @@ export default function Tags() {
                 <li key={t} className="cat-item cat-item--clickable" onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}>
                   <span className="cat-item__name">{t}</span>
                   <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); startEdit(t); }} title="Переименовать">✏️</button>
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); archive(t); }} title="Удалить">🗑️</button>
+                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); archive(t); }} title="В архив" aria-label="В архив">🗄️</button>
                 </li>
               )
             ))}
@@ -129,21 +129,21 @@ export default function Tags() {
         )}
         {editError && <p className="form-error">{editError}</p>}
         <p className="muted hint">
-          Переименование меняет тег во всех операциях. Удаление убирает тег из подсказок при создании операции — уже проставленные теги в операциях остаются, а сам тег можно вернуть из раздела «Удалённые».
+          Переименование меняет тег во всех операциях. Архивация (🗄️) убирает тег из подсказок при создании операции — уже проставленные теги в операциях остаются, а сам тег можно вернуть из архива.
         </p>
       </section>
 
       {archived.length > 0 && (
         <section>
           <button className="link-btn-inline" onClick={() => setShowArchived((v) => !v)}>
-            {showArchived ? 'Скрыть удалённые' : `Показать удалённые (${archived.length})`}
+            {showArchived ? 'Скрыть архив' : `Показать архив (${archived.length})`}
           </button>
           {showArchived && (
             <ul className="cat-list cat-list--archived">
               {archived.map(({ name: t }) => (
                 <li key={t} className="cat-item cat-item--archived cat-item--clickable" onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}>
                   <span className="cat-item__name">{t}</span>
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); restore(t); }} title="Восстановить">♻️</button>
+                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); restore(t); }} title="Восстановить из архива" aria-label="Восстановить из архива">↩️</button>
                 </li>
               ))}
             </ul>

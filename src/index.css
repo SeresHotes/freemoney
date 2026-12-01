@@ -58,6 +58,9 @@ h2 {
   margin-top: 1.5rem;
   line-height: 1.5;
 }
+.hint--tight {
+  margin-top: 0.5rem;
+}
 .empty {
   padding: 1.5rem 0;
   text-align: center;

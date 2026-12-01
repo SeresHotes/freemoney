@@ -111,7 +111,7 @@ export default function AddTransaction() {
     : unchangedEdit ? String(Math.abs(editingTx.amount)) : convertInput(amount, rate);
 
   // Теги — управляемый словарь: выбираем готовые чипами, новые заводятся на странице «Теги».
-  // Удалённые (archived) теги в подсказки не попадают.
+  // Архивные (archived) теги в подсказки не попадают.
   const allTags = useMemo(
     () =>
       knownTags
