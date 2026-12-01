@@ -114,6 +114,23 @@ export function walletBalance(transactions, walletName) {
   return balance;
 }
 
+// Баланс считается нулевым, если по модулю меньше полкопейки (погрешность float).
+export function isZeroBalance(balance) {
+  return Math.abs(balance || 0) < 0.005;
+}
+
+// Архивные кошельки, на которых остались деньги: [{ wallet, balance }]. Такие
+// остатки не входят в итоги, но пользователю стоит о них помнить.
+export function archivedLeftovers(wallets, transactions) {
+  const out = [];
+  for (const w of wallets) {
+    if (!w.archived) continue;
+    const balance = walletBalance(transactions, w.name);
+    if (!isZeroBalance(balance)) out.push({ wallet: w, balance });
+  }
+  return out;
+}
+
 // Хронологический ключ операции (дата + время) для сортировки в пределах кошелька.
 function txOrderKey(t) {
   return `${t.date} ${t.time || '00:00'}`;

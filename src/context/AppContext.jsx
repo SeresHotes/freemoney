@@ -646,7 +646,7 @@ export function AppProvider({ children }) {
     (name) => mutate(async () => { await backendRef.current.addTag(name); setTags(await backendRef.current.fetchTags()); }),
     [mutate],
   );
-  // «Удаление» тега = архивирование (archived): убираем из подсказок, но храним и
+  // Архивирование тега (archived): убираем из подсказок, но храним и
   // можем вернуть. Историю операций не трогаем.
   const setTagArchived = useCallback(
     (name, archived) => mutate(async () => {
