@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalanceAsOf } from '../utils/finance';
@@ -121,13 +122,11 @@ export default function EditInterest({ tx }) {
             Было, {currency}
             {!baseTouched && <span className="muted"> · баланс на дату</span>}
           </span>
-          <input
-            className="field__input field__input--amount"
-            type="text"
-            inputMode="decimal"
+          <AmountInput
             placeholder="0"
             value={baseStr}
-            onChange={(e) => { setBaseStr(e.target.value); setBaseTouched(true); }}
+            onChange={(v) => { setBaseStr(v); setBaseTouched(true); }}
+            quickAmounts={[{ label: 'Баланс на дату', value: balanceAsOf, currency }]}
           />
         </label>
 

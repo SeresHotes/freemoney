@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import CategoryIcon from '../components/CategoryIcon';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { newId, todayIso, nowTime } from '../utils/format';
 import { CURRENCIES } from '../utils/currencies';
@@ -10,6 +11,7 @@ import { convertInput } from '../utils/finance';
 import BottomSheet from '../components/BottomSheet';
 import TemplateStrip from '../components/TemplateStrip';
 import { templatePrefill, templateFromForm } from '../utils/templates';
+import { useBalanceChip } from '../hooks/useBalanceChip';
 import EditAdjustment from './EditAdjustment';
 import EditInterest from './EditInterest';
 
@@ -160,6 +162,10 @@ export default function AddTransaction() {
   };
 
   const crossCurrency = entryCurrency && walletCurrency && entryCurrency !== walletCurrency;
+
+  // Быстрые суммы: весь баланс кошелька — в валюте ввода (по курсу) и в валюте кошелька.
+  const balanceInEntry = useBalanceChip(walletId, entryCurrency);
+  const balanceInWallet = useBalanceChip(walletId, walletCurrency);
 
   // Правка операции в чужой валюте: пока валюты те же, действует курс, по
   // которому её записали (сумма списания могла быть вписана руками), — при
@@ -341,12 +347,17 @@ export default function AddTransaction() {
 
         <label className="field">
           <span className="field__label">Сумма</span>
-          <div className="amount-row">
-            <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus={!editing} />
-            <select className={`field__input field__input--select amount-row__cur${crossCurrency ? ' amount-row__cur--foreign' : ''}`} title={crossCurrency ? `Не валюта кошелька (${walletCurrency})` : undefined} value={entryCurrency} onChange={(e) => { setEntryCurrency(e.target.value); setEntryCurrencyTouched(true); setWalletAmountTouched(false); }}>
-              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
-            </select>
-          </div>
+          <AmountInput
+            value={amount}
+            onChange={setAmount}
+            autoFocus={!editing}
+            quickAmounts={balanceInEntry}
+            trailing={(
+              <select className={`field__input field__input--select amount-row__cur${crossCurrency ? ' amount-row__cur--foreign' : ''}`} title={crossCurrency ? `Не валюта кошелька (${walletCurrency})` : undefined} value={entryCurrency} onChange={(e) => { setEntryCurrency(e.target.value); setEntryCurrencyTouched(true); setWalletAmountTouched(false); }}>
+                {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+              </select>
+            )}
+          />
         </label>
 
         {crossCurrency && (
@@ -357,7 +368,7 @@ export default function AddTransaction() {
               {market.loading && !walletAmountTouched && <span className="muted"> · загружаю курс…</span>}
               {market.error && !storedRate && <span className="form-error"> · курс не загрузился, впишите вручную</span>}
             </span>
-            <input className="field__input" type="text" inputMode="decimal" placeholder={`Сумма в ${walletCurrency}`} value={shownWalletAmount} onChange={(e) => { setWalletAmount(e.target.value); setWalletAmountTouched(true); }} />
+            <AmountInput className="field__input" placeholder={`Сумма в ${walletCurrency}`} value={shownWalletAmount} onChange={(v) => { setWalletAmount(v); setWalletAmountTouched(true); }} quickAmounts={balanceInWallet} />
           </label>
         )}
 

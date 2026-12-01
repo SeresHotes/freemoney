@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalance } from '../utils/finance';
@@ -100,14 +101,12 @@ export default function NewAdjustment() {
 
         <label className="field">
           <span className="field__label">Итоговый баланс, {currency}</span>
-          <input
-            className="field__input field__input--amount"
-            type="text"
-            inputMode="decimal"
+          <AmountInput
             placeholder="0"
             value={finalStr}
-            onChange={(e) => onFinalChange(e.target.value)}
+            onChange={onFinalChange}
             autoFocus
+            quickAmounts={wallet ? [{ label: 'Сейчас в приложении', value: base, currency }] : []}
           />
         </label>
 
@@ -118,13 +117,10 @@ export default function NewAdjustment() {
               <span className="muted"> · {change > 0 ? 'пополнение' : 'списание'}</span>
             )}
           </span>
-          <input
-            className="field__input field__input--amount"
-            type="text"
-            inputMode="decimal"
+          <AmountInput
             placeholder="0"
             value={changeStr}
-            onChange={(e) => onChangeChange(e.target.value)}
+            onChange={onChangeChange}
           />
         </label>
 

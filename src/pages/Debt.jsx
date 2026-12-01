@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
 import { convertInput, walletBalance, isDebtWallet } from '../utils/finance';
 import { useRate } from '../hooks/useRate';
+import { useBalanceChip } from '../hooks/useBalanceChip';
 
 const NEW = '__new__';
 
@@ -75,6 +77,13 @@ export default function Debt() {
   const counterparty = wallets.find((w) => w.name === counterpartyName);
   const debtCurrency = isNew ? work?.currency : counterparty?.currency;
   const different = work && debtCurrency && work.currency !== debtCurrency;
+
+  // Быстрые суммы: весь долг (по модулю, по курсу в валюту кошелька) и — если
+  // деньги уходят — весь баланс кошелька.
+  const debtWork = useBalanceChip(isNew ? '' : counterpartyName, work?.currency, { label: 'Весь долг', abs: true });
+  const debtDebt = useBalanceChip(isNew ? '' : counterpartyName, debtCurrency, { label: 'Весь долг', abs: true });
+  const workBalance = useBalanceChip(workWallet, work?.currency);
+  const quickWork = [...debtWork, ...(direction === 'out' ? workBalance : [])];
 
   // Сумма в валюте долга, пока её не вписали руками, считается из суммы в
   // валюте кошелька прямо при рендере — по курсу на дату. Пока курс грузится или
@@ -205,7 +214,7 @@ export default function Debt() {
 
         <label className="field">
           <span className="field__label">Сумма{work ? `, ${work.currency}` : ''}</span>
-          <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amountWork} onChange={(e) => setAmountWork(e.target.value)} autoFocus={!editing} />
+          <AmountInput value={amountWork} onChange={setAmountWork} autoFocus={!editing} quickAmounts={quickWork} />
         </label>
 
         {different && (
@@ -217,7 +226,7 @@ export default function Debt() {
               {market.error && !storedRate && <span className="form-error"> · курс не загрузился, впишите вручную</span>}
               <span className="muted"> · можно поправить</span>
             </span>
-            <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={shownDebt} onChange={(e) => { setAmountDebt(e.target.value); setAmountDebtTouched(true); }} />
+            <AmountInput value={shownDebt} onChange={(v) => { setAmountDebt(v); setAmountDebtTouched(true); }} quickAmounts={debtDebt} />
           </label>
         )}
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import CategoryIcon from '../components/CategoryIcon';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES } from '../utils/currencies';
 
@@ -135,19 +136,23 @@ export default function TemplateEdit() {
 
         <label className="field">
           <span className="field__label">Сумма</span>
-          <div className="amount-row">
-            <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="не задана" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <select
-              className={`field__input field__input--select amount-row__cur${currency && walletCurrency && currency !== walletCurrency ? ' amount-row__cur--foreign' : ''}`}
-              aria-label="Валюта"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-            >
-              {/* не задана — валюта кошелька операции */}
-              <option value="">{wallet ? walletCurrency : 'авто'}</option>
-              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
-            </select>
-          </div>
+          <AmountInput
+            value={amount}
+            onChange={setAmount}
+            placeholder="не задана"
+            trailing={(
+              <select
+                className={`field__input field__input--select amount-row__cur${currency && walletCurrency && currency !== walletCurrency ? ' amount-row__cur--foreign' : ''}`}
+                aria-label="Валюта"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+              >
+                {/* не задана — валюта кошелька операции */}
+                <option value="">{wallet ? walletCurrency : 'авто'}</option>
+                {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+              </select>
+            )}
+          />
         </label>
 
         <div className="field">

@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { getRate } from '../api/rates';
-import { convertInput } from '../utils/finance';
+import { useBalanceChip } from '../hooks/useBalanceChip';
+import {
+  applyRate, editField, flipRate, initialState, parsePositive, stateFromLegs, targetFor,
+} from '../utils/transferRate';
 
 export default function Transfer() {
   const { wallets, transactions, addTransfer, updateTransfer, deleteTransaction } = useApp();
@@ -25,9 +29,10 @@ export default function Transfer() {
 
   const [fromWallet, setFromWallet] = useState('');
   const [toWallet, setToWallet] = useState('');
-  const [amountOut, setAmountOut] = useState('');
-  const [amountIn, setAmountIn] = useState('');
-  const [amountInTouched, setAmountInTouched] = useState(false);
+  // Списать / курс / зачислить — очередь правок, см. utils/transferRate.js.
+  const [amounts, setAmounts] = useState(initialState);
+  const [focused, setFocused] = useState(null);
+  const [rateStatus, setRateStatus] = useState(''); // '' | 'loading' | 'error'
   const [date, setDate] = useState(todayIso());
   const [time, setTime] = useState(nowTime());
   const [note, setNote] = useState('');
@@ -42,9 +47,7 @@ export default function Transfer() {
       if (!outLeg || !inLeg) return; // ждём загрузки операций
       setFromWallet(outLeg.wallet);
       setToWallet(inLeg.wallet);
-      setAmountOut(String(Math.abs(outLeg.amount)));
-      setAmountIn(String(Math.abs(inLeg.amount)));
-      setAmountInTouched(true);
+      setAmounts(stateFromLegs(outLeg.amount, inLeg.amount));
       setDate(outLeg.date);
       setTime(outLeg.time || nowTime());
       setNote(outLeg.note || '');
@@ -55,25 +58,73 @@ export default function Transfer() {
     setReady(true);
   }, [editing, outLeg, inLeg, active, ready]);
 
-  const from = active.find((w) => w.name === fromWallet);
-  const to = active.find((w) => w.name === toWallet);
+  const from = wallets.find((w) => w.name === fromWallet);
+  const to = wallets.find((w) => w.name === toWallet);
   const different = from && to && from.currency !== to.currency;
+  const cur = { from: from?.currency, to: to?.currency };
+  const pair = from && to ? `${from.currency}>${to.currency}` : '';
 
-  // Подсказка суммы получения по текущему курсу, если валюты разные.
-  useEffect(() => {
-    if (!different || !amountOut || amountInTouched) return;
-    let cancelled = false;
-    getRate(from.currency, to.currency, date).then((rate) => {
-      if (cancelled || amountInTouched) return;
-      // Курса нет — поле пустым (а не копией суммы списания 1:1 из той же валюты).
-      setAmountIn(convertInput(amountOut, rate));
-    });
-    return () => { cancelled = true; };
-  }, [different, amountOut, from, to, date, amountInTouched]);
+  // Правка поля: AmountInput отдаёт уже посчитанное число (или текст как есть).
+  const edit = (field) => (value) => {
+    setAmounts((s) => editField(s, field, value, cur));
+  };
+  const editEvent = (field) => (e) => edit(field)(e.target.value);
 
+  // Быстрые суммы: весь баланс источника — в «Списать», и он же по курсу формы
+  // (с учётом вписанной комиссии) — в «Зачислить»; пока курса в форме нет — по
+  // рыночному.
+  const quickOut = useBalanceChip(fromWallet, from?.currency);
+  const quickInMarket = useBalanceChip(fromWallet, to?.currency, { label: 'Весь баланс источника' });
+  const quickIn = quickOut.length && amounts.k
+    ? [{ label: 'Весь баланс источника', value: quickOut[0].value * amounts.k, currency: to?.currency, approx: different }]
+    : quickInMarket;
+
+  // Подгрузить рыночный курс и поставить его как правку курса. Устаревший ответ
+  // (пару успели сменить или нажали ещё раз) отбрасываем.
+  const rateReq = useRef(0);
+  const loadRate = async (opts) => {
+    if (!from || !to) return;
+    const req = ++rateReq.current;
+    const pairCur = { from: from.currency, to: to.currency };
+    setRateStatus('loading');
+    // getRate сам берёт текущий курс на сегодня/будущее и, если архивного нет, — последний.
+    const rate = await getRate(pairCur.from, pairCur.to, date);
+    if (req !== rateReq.current) return;
+    if (rate == null) { setRateStatus('error'); return; }
+    setRateStatus('');
+    setAmounts((s) => applyRate(s, rate, pairCur, opts));
+  };
+
+  // Смена пары валют: курс прежней пары не годится — ставим рыночный. При правке
+  // сохранённого перевода первая пара — из ног, курс уже посчитан из сумм.
+  const pairRef = useRef(null);
   useEffect(() => {
-    if (!different && !amountInTouched) setAmountIn(amountOut);
-  }, [different, amountOut, amountInTouched]);
+    if (!ready || !pair) return;
+    const first = pairRef.current === null;
+    if (pairRef.current === pair) return;
+    pairRef.current = pair;
+    if (first && editing) return;
+    if (!different) {
+      rateReq.current++;
+      setRateStatus('');
+      setAmounts((s) => applyRate(s, 1, cur, { resetDirection: true }));
+      return;
+    }
+    loadRate({ resetDirection: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pair]);
+
+  // Что пересчитается: при правке поля в фокусе — давнее из двух других, без
+  // фокуса — самое давнее вообще. Подсвечиваем только видимые поля.
+  const calcField = focused ? targetFor(amounts.order, focused) : amounts.order[0];
+  const calcClass = (field) => (different && calcField === field ? ' field__input--calc' : '');
+  const calcHint = (field) => (different && calcField === field
+    ? <span className="field__calc-hint"> · пересчитается</span>
+    : null);
+  const focusProps = (field) => ({ onFocus: () => setFocused(field), onBlur: () => setFocused(null) });
+
+  const rateBase = amounts.inverted ? to?.currency : from?.currency;
+  const rateQuote = amounts.inverted ? from?.currency : to?.currency;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -82,8 +133,8 @@ export default function Transfer() {
       setFormError('Выберите два разных кошелька');
       return;
     }
-    const out = Number(String(amountOut).replace(',', '.'));
-    const inc = Number(String(amountIn).replace(',', '.'));
+    const out = parsePositive(amounts.out);
+    const inc = parsePositive(amounts.in);
     if (!out || out <= 0) { setFormError('Введите сумму списания'); return; }
     if (!inc || inc <= 0) { setFormError('Введите сумму зачисления'); return; }
     setSaving(true);
@@ -128,11 +179,6 @@ export default function Transfer() {
         </label>
 
         <label className="field">
-          <span className="field__label">Списать{from ? `, ${from.currency}` : ''}</span>
-          <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} autoFocus={!editing} />
-        </label>
-
-        <label className="field">
           <span className="field__label">Куда</span>
           <select className="field__input field__input--select" value={toWallet} onChange={(e) => setToWallet(e.target.value)}>
             {active.map((w) => <option key={w.name} value={w.name}>{w.name} ({w.currency})</option>)}
@@ -140,11 +186,33 @@ export default function Transfer() {
         </label>
 
         <label className="field">
+          <span className="field__label">Списать{from ? `, ${from.currency}` : ''}{calcHint('out')}</span>
+          <AmountInput className={`field__input field__input--amount${calcClass('out')}`} value={amounts.out} onChange={edit('out')} {...focusProps('out')} autoFocus={!editing} quickAmounts={quickOut} />
+        </label>
+
+        {different && (
+          <div className="field">
+            <div className="field__label rate-field__head">
+              <span>Курс{calcHint('rate')}</span>
+              <button type="button" className="link-btn-inline" onClick={() => loadRate()} disabled={rateStatus === 'loading'}>
+                {rateStatus === 'loading' ? 'Загружаю курс…' : '↻ Восстановить курс'}
+              </button>
+            </div>
+            <div className="rate-row">
+              <span className="rate-row__side">1 {rateBase} =</span>
+              <input className={`field__input rate-row__input${calcClass('rate')}`} type="text" inputMode="decimal" placeholder="0" value={amounts.rate} onChange={editEvent('rate')} {...focusProps('rate')} aria-label={`Курс: ${rateQuote} за 1 ${rateBase}`} />
+              <span className="rate-row__side">{rateQuote}</span>
+              <button type="button" className="rate-row__flip" onClick={() => setAmounts(flipRate)} title="Перевернуть направление курса" aria-label="Перевернуть направление курса">⇄</button>
+            </div>
+            {rateStatus === 'error' && <span className="field__calc-hint">Курс недоступен — введите вручную</span>}
+          </div>
+        )}
+
+        <label className="field">
           <span className="field__label">
-            Зачислить{to ? `, ${to.currency}` : ''}
-            {different && <span className="muted"> · можно поправить с учётом комиссии</span>}
+            Зачислить{to ? `, ${to.currency}` : ''}{calcHint('in')}
           </span>
-          <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amountIn} onChange={(e) => { setAmountIn(e.target.value); setAmountInTouched(true); }} />
+          <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={quickIn} />
         </label>
 
         <div className="field">
