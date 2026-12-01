@@ -820,6 +820,50 @@ h2 {
   color: #fbbf24;
   font-weight: 600;
 }
+/* Перевод между валютами: «1 USD = [курс] RUB» и подсветка поля, которое
+   пересчитается при правке (см. utils/transferRate.js). */
+.rate-field__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.rate-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.rate-row__side {
+  color: var(--muted);
+  white-space: nowrap;
+  font-weight: 600;
+}
+.rate-row__input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
+}
+.rate-row__flip {
+  flex-shrink: 0;
+  width: 2.75rem;
+  align-self: stretch;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.field__input--calc {
+  border-style: dashed;
+  color: var(--muted);
+}
+.field__calc-hint {
+  color: var(--accent);
+  font-size: 0.8rem;
+}
 .conversion {
   background: var(--surface);
   border: 1px dashed var(--border);
