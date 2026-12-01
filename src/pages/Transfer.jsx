@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
-import { getRate } from '../api/rates';
-import {
-  applyRate, editField, flipRate, initialState, parsePositive, stateFromLegs, targetFor,
-} from '../utils/transferRate';
+import RateField from '../components/RateField';
+import { useBalanceChip } from '../hooks/useBalanceChip';
+import { useRateFields } from '../hooks/useRateFields';
+import { parsePositive, stateFromLegs } from '../utils/transferRate';
 
 export default function Transfer() {
   const { wallets, transactions, addTransfer, updateTransfer, deleteTransaction } = useApp();
@@ -27,16 +28,23 @@ export default function Transfer() {
 
   const [fromWallet, setFromWallet] = useState('');
   const [toWallet, setToWallet] = useState('');
-  // Списать / курс / зачислить — очередь правок, см. utils/transferRate.js.
-  const [amounts, setAmounts] = useState(initialState);
-  const [focused, setFocused] = useState(null);
-  const [rateStatus, setRateStatus] = useState(''); // '' | 'loading' | 'error'
   const [date, setDate] = useState(todayIso());
   const [time, setTime] = useState(nowTime());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [ready, setReady] = useState(false);
+
+  const from = wallets.find((w) => w.name === fromWallet);
+  const to = wallets.find((w) => w.name === toWallet);
+
+  // Списать / курс / зачислить — очередь правок (utils/transferRate.js). При
+  // правке сохранённого перевода первая пара валют — из ног, курс уже посчитан
+  // из сумм.
+  const rf = useRateFields({
+    from: from?.currency, to: to?.currency, date, ready, keepFirstPair: editing,
+  });
+  const { amounts, setAmounts, edit, different, calcClass, calcHint, focusProps } = rf;
 
   // Инициализация полей: из пары (правка) либо дефолтами (создание).
   useEffect(() => {
@@ -54,65 +62,16 @@ export default function Transfer() {
       setToWallet(active[1]?.name || active[0]?.name || '');
     }
     setReady(true);
-  }, [editing, outLeg, inLeg, active, ready]);
+  }, [editing, outLeg, inLeg, active, ready, setAmounts]);
 
-  const from = wallets.find((w) => w.name === fromWallet);
-  const to = wallets.find((w) => w.name === toWallet);
-  const different = from && to && from.currency !== to.currency;
-  const cur = { from: from?.currency, to: to?.currency };
-  const pair = from && to ? `${from.currency}>${to.currency}` : '';
-
-  const edit = (field) => (e) => {
-    const { value } = e.target;
-    setAmounts((s) => editField(s, field, value, cur));
-  };
-
-  // Подгрузить рыночный курс и поставить его как правку курса. Устаревший ответ
-  // (пару успели сменить или нажали ещё раз) отбрасываем.
-  const rateReq = useRef(0);
-  const loadRate = async (opts) => {
-    if (!from || !to) return;
-    const req = ++rateReq.current;
-    const pairCur = { from: from.currency, to: to.currency };
-    setRateStatus('loading');
-    // getRate сам берёт текущий курс на сегодня/будущее и, если архивного нет, — последний.
-    const rate = await getRate(pairCur.from, pairCur.to, date);
-    if (req !== rateReq.current) return;
-    if (rate == null) { setRateStatus('error'); return; }
-    setRateStatus('');
-    setAmounts((s) => applyRate(s, rate, pairCur, opts));
-  };
-
-  // Смена пары валют: курс прежней пары не годится — ставим рыночный. При правке
-  // сохранённого перевода первая пара — из ног, курс уже посчитан из сумм.
-  const pairRef = useRef(null);
-  useEffect(() => {
-    if (!ready || !pair) return;
-    const first = pairRef.current === null;
-    if (pairRef.current === pair) return;
-    pairRef.current = pair;
-    if (first && editing) return;
-    if (!different) {
-      rateReq.current++;
-      setRateStatus('');
-      setAmounts((s) => applyRate(s, 1, cur, { resetDirection: true }));
-      return;
-    }
-    loadRate({ resetDirection: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, pair]);
-
-  // Что пересчитается: при правке поля в фокусе — давнее из двух других, без
-  // фокуса — самое давнее вообще. Подсвечиваем только видимые поля.
-  const calcField = focused ? targetFor(amounts.order, focused) : amounts.order[0];
-  const calcClass = (field) => (different && calcField === field ? ' field__input--calc' : '');
-  const calcHint = (field) => (different && calcField === field
-    ? <span className="field__calc-hint"> · пересчитается</span>
-    : null);
-  const focusProps = (field) => ({ onFocus: () => setFocused(field), onBlur: () => setFocused(null) });
-
-  const rateBase = amounts.inverted ? to?.currency : from?.currency;
-  const rateQuote = amounts.inverted ? from?.currency : to?.currency;
+  // Быстрые суммы: весь баланс источника — в «Списать», и он же по курсу формы
+  // (с учётом вписанной комиссии) — в «Зачислить»; пока курса в форме нет — по
+  // рыночному.
+  const quickOut = useBalanceChip(fromWallet, from?.currency);
+  const quickInMarket = useBalanceChip(fromWallet, to?.currency, { label: 'Весь баланс источника' });
+  const quickIn = quickOut.length && amounts.k
+    ? [{ label: 'Весь баланс источника', value: quickOut[0].value * amounts.k, currency: to?.currency, approx: different }]
+    : quickInMarket;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -175,32 +134,16 @@ export default function Transfer() {
 
         <label className="field">
           <span className="field__label">Списать{from ? `, ${from.currency}` : ''}{calcHint('out')}</span>
-          <input className={`field__input field__input--amount${calcClass('out')}`} type="text" inputMode="decimal" placeholder="0" value={amounts.out} onChange={edit('out')} {...focusProps('out')} autoFocus={!editing} />
+          <AmountInput className={`field__input field__input--amount${calcClass('out')}`} value={amounts.out} onChange={edit('out')} {...focusProps('out')} autoFocus={!editing} quickAmounts={quickOut} />
         </label>
 
-        {different && (
-          <div className="field">
-            <div className="field__label rate-field__head">
-              <span>Курс{calcHint('rate')}</span>
-              <button type="button" className="link-btn-inline" onClick={() => loadRate()} disabled={rateStatus === 'loading'}>
-                {rateStatus === 'loading' ? 'Загружаю курс…' : '↻ Восстановить курс'}
-              </button>
-            </div>
-            <div className="rate-row">
-              <span className="rate-row__side">1 {rateBase} =</span>
-              <input className={`field__input rate-row__input${calcClass('rate')}`} type="text" inputMode="decimal" placeholder="0" value={amounts.rate} onChange={edit('rate')} {...focusProps('rate')} aria-label={`Курс: ${rateQuote} за 1 ${rateBase}`} />
-              <span className="rate-row__side">{rateQuote}</span>
-              <button type="button" className="rate-row__flip" onClick={() => setAmounts(flipRate)} title="Перевернуть направление курса" aria-label="Перевернуть направление курса">⇄</button>
-            </div>
-            {rateStatus === 'error' && <span className="field__calc-hint">Курс недоступен — введите вручную</span>}
-          </div>
-        )}
+        {different && <RateField rf={rf} />}
 
         <label className="field">
           <span className="field__label">
             Зачислить{to ? `, ${to.currency}` : ''}{calcHint('in')}
           </span>
-          <input className={`field__input field__input--amount${calcClass('in')}`} type="text" inputMode="decimal" placeholder="0" value={amounts.in} onChange={edit('in')} {...focusProps('in')} />
+          <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={quickIn} />
         </label>
 
         <div className="field">

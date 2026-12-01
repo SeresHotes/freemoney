@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
-import { convertInput, walletBalance, isDebtWallet } from '../utils/finance';
-import { useRate } from '../hooks/useRate';
+import RateField from '../components/RateField';
+import { walletBalance, isDebtWallet } from '../utils/finance';
+import { useBalanceChip } from '../hooks/useBalanceChip';
+import { useRateFields } from '../hooks/useRateFields';
+import { parsePositive, stateFromLegs } from '../utils/transferRate';
 
 const NEW = '__new__';
 
@@ -35,15 +39,31 @@ export default function Debt() {
   const [counterpartyName, setCounterpartyName] = useState(NEW);
   const [newName, setNewName] = useState('');
   const [workWallet, setWorkWallet] = useState('');
-  const [amountWork, setAmountWork] = useState('');
-  const [amountDebt, setAmountDebt] = useState('');
-  const [amountDebtTouched, setAmountDebtTouched] = useState(false);
   const [date, setDate] = useState(todayIso());
   const [time, setTime] = useState(nowTime());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [ready, setReady] = useState(false);
+
+  const isNew = !editing && (counterpartyName === NEW || debtWallets.length === 0);
+  const work = cashWallets.find((w) => w.name === workWallet);
+  const counterparty = wallets.find((w) => w.name === counterpartyName);
+  const debtCurrency = isNew ? work?.currency : counterparty?.currency;
+
+  // Сумма в валюте кошелька (out) — курс — сумма в валюте долга (in): та же
+  // очередь пересчёта, что у перевода (utils/transferRate.js). Курс и сумма в
+  // валюте долга видны, только когда валюты разные; иначе in = out. При правке
+  // первая пара валют — из сохранённых ног, курс посчитан из их сумм.
+  const rf = useRateFields({
+    from: work?.currency,
+    to: debtCurrency,
+    date,
+    ready,
+    keepFirstPair: editing,
+    resetOrderOnPairChange: true,
+  });
+  const { amounts, setAmounts, edit, different, calcClass, calcHint, focusProps } = rf;
 
   // Инициализация: из пары (правка) либо дефолтами (создание).
   useEffect(() => {
@@ -59,7 +79,7 @@ export default function Debt() {
       setDirection(outIsDebt ? 'in' : 'out'); // долг списывает → деньги пришли
       setCounterpartyName(debtLeg.wallet);
       setWorkWallet(cashLeg.wallet);
-      setAmountWork(String(Math.abs(cashLeg.amount)));
+      setAmounts(stateFromLegs(cashLeg.amount, debtLeg.amount));
       setDate(outLeg.date);
       setTime(outLeg.time || nowTime());
       setNote(outLeg.note || '');
@@ -68,51 +88,30 @@ export default function Debt() {
       setWorkWallet(cashWallets[0]?.name || '');
     }
     setReady(true);
-  }, [editing, legs, wallets, debtWallets, cashWallets, ready]);
+  }, [editing, legs, wallets, debtWallets, cashWallets, ready, setAmounts]);
 
-  const isNew = !editing && (counterpartyName === NEW || debtWallets.length === 0);
-  const work = cashWallets.find((w) => w.name === workWallet);
-  const counterparty = wallets.find((w) => w.name === counterpartyName);
-  const debtCurrency = isNew ? work?.currency : counterparty?.currency;
-  const different = work && debtCurrency && work.currency !== debtCurrency;
-
-  // Сумма в валюте долга, пока её не вписали руками, считается из суммы в
-  // валюте кошелька прямо при рендере — по курсу на дату. Пока курс грузится или
-  // его нет — поле пустое (раньше молча записывалось 1:1). При правке, пока
-  // валюты те же, — по курсу, с которым долг записали.
-  const stored = useMemo(() => {
-    if (!editing || legs.length < 2) return null;
-    const debtLeg = legs.find((t) => isDebtWallet(wallets.find((w) => w.name === t.wallet)));
-    const cashLeg = legs.find((t) => t !== debtLeg);
-    if (!debtLeg || !cashLeg || !cashLeg.amount) return null;
-    if (work?.currency !== cashLeg.currency || debtCurrency !== debtLeg.currency) return null;
-    return { work: Math.abs(cashLeg.amount), debt: Math.abs(debtLeg.amount) };
-  }, [editing, legs, wallets, work, debtCurrency]);
-  const storedRate = stored ? stored.debt / stored.work : null;
-  const market = useRate(different && !storedRate ? work.currency : '', debtCurrency, date);
-  const rate = storedRate || market.rate;
-  // Сумму в кошельке не меняли — сумма долга та же, что записана (без округления).
-  const unchangedEdit = stored && Number(String(amountWork).replace(',', '.')) === stored.work;
-  const shownDebt = amountDebtTouched ? amountDebt
-    : unchangedEdit ? String(stored.debt) : convertInput(amountWork, rate);
-
-  // Кошелёк в другой валюте — вписанная руками сумма долга пересчитывается.
-  const pickWork = (name) => {
-    if (cashWallets.find((w) => w.name === name)?.currency !== work?.currency) setAmountDebtTouched(false);
-    setWorkWallet(name);
-  };
+  // Быстрые суммы: весь долг (по модулю, по курсу в валюту кошелька) и — если
+  // деньги уходят — весь баланс кошелька.
+  // Весь долг в валюте кошелька — по курсу формы, пока его нет — по рыночному.
+  const debtDebt = useBalanceChip(isNew ? '' : counterpartyName, debtCurrency, { label: 'Весь долг', abs: true });
+  const debtWorkMarket = useBalanceChip(isNew ? '' : counterpartyName, work?.currency, { label: 'Весь долг', abs: true });
+  const debtWork = different && debtDebt.length && amounts.k
+    ? [{ ...debtDebt[0], value: debtDebt[0].value / amounts.k, currency: work.currency, approx: true }]
+    : debtWorkMarket;
+  const workBalance = useBalanceChip(workWallet, work?.currency);
+  const quickWork = [...debtWork, ...(direction === 'out' ? workBalance : [])];
 
   const submit = async (e) => {
     e.preventDefault();
     setFormError(null);
     if (!workWallet) { setFormError('Выберите кошелёк'); return; }
     if (isNew && !newName.trim()) { setFormError('Введите имя'); return; }
-    const work_ = Number(String(amountWork).replace(',', '.'));
-    if (!work_ || work_ <= 0) { setFormError('Введите сумму'); return; }
+    const work_ = parsePositive(amounts.out);
+    if (!work_) { setFormError('Введите сумму'); return; }
     // Та же валюта — суммы равны; разные — только явная сумма в валюте долга.
-    const debt_ = different ? Number(String(shownDebt).replace(',', '.')) : work_;
-    if (!debt_ || debt_ <= 0) {
-      setFormError(market.loading ? 'Курс ещё загружается — подождите секунду'
+    const debt_ = different ? parsePositive(amounts.in) : work_;
+    if (!debt_) {
+      setFormError(rf.rateStatus === 'loading' ? 'Курс ещё загружается — подождите секунду'
         : `Укажите сумму в валюте долга (${debtCurrency})`);
       return;
     }
@@ -177,7 +176,7 @@ export default function Debt() {
           <select
             className="field__input field__input--select"
             value={isNew ? NEW : counterpartyName}
-            onChange={(e) => { setCounterpartyName(e.target.value); setAmountDebtTouched(false); }}
+            onChange={(e) => setCounterpartyName(e.target.value)}
             disabled={editing}
           >
             {debtWallets.map((w) => (
@@ -198,26 +197,22 @@ export default function Debt() {
 
         <label className="field">
           <span className="field__label">Кошелёк</span>
-          <select className="field__input field__input--select" value={workWallet} onChange={(e) => pickWork(e.target.value)}>
+          <select className="field__input field__input--select" value={workWallet} onChange={(e) => setWorkWallet(e.target.value)}>
             {cashWallets.map((w) => <option key={w.name} value={w.name}>{w.name} ({w.currency})</option>)}
           </select>
         </label>
 
         <label className="field">
-          <span className="field__label">Сумма{work ? `, ${work.currency}` : ''}</span>
-          <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={amountWork} onChange={(e) => setAmountWork(e.target.value)} autoFocus={!editing} />
+          <span className="field__label">Сумма{work ? `, ${work.currency}` : ''}{calcHint('out')}</span>
+          <AmountInput className={`field__input field__input--amount${calcClass('out')}`} value={amounts.out} onChange={edit('out')} {...focusProps('out')} autoFocus={!editing} quickAmounts={quickWork} />
         </label>
+
+        {different && <RateField rf={rf} />}
 
         {different && (
           <label className="field">
-            <span className="field__label">
-              Сумма в валюте долга, {debtCurrency}
-              {rate && <span className="muted"> · курс 1 {work.currency} ≈ {rate.toFixed(4)} {debtCurrency}</span>}
-              {market.loading && !amountDebtTouched && <span className="muted"> · загружаю курс…</span>}
-              {market.error && !storedRate && <span className="form-error"> · курс не загрузился, впишите вручную</span>}
-              <span className="muted"> · можно поправить</span>
-            </span>
-            <input className="field__input field__input--amount" type="text" inputMode="decimal" placeholder="0" value={shownDebt} onChange={(e) => { setAmountDebt(e.target.value); setAmountDebtTouched(true); }} />
+            <span className="field__label">Сумма в валюте долга, {debtCurrency}{calcHint('in')}</span>
+            <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={debtDebt} />
           </label>
         )}
 

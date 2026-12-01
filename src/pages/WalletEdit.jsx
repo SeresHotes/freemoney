@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { walletBalance, isZeroBalance } from '../utils/finance';
@@ -112,13 +113,12 @@ export default function WalletEdit() {
             <span className="field__label">
               Реальный баланс сейчас · в приложении: {formatAmount(currentBalance, current.currency)}
             </span>
-            <input
+            <AmountInput
               className="field__input"
-              type="text"
-              inputMode="decimal"
               placeholder={`оставьте пустым, чтобы не менять (${current.currency})`}
               value={balanceInput}
-              onChange={(e) => setBalanceInput(e.target.value)}
+              onChange={setBalanceInput}
+              quickAmounts={[{ label: 'В приложении', value: currentBalance, currency: current.currency }]}
             />
             <span className="muted" style={{ fontSize: '0.78rem' }}>
               Если укажете сумму, создастся операция-корректировка на разницу.
