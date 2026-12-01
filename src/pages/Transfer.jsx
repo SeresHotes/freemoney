@@ -8,15 +8,6 @@ import {
   applyRate, editField, flipRate, initialState, parsePositive, stateFromLegs, targetFor,
 } from '../utils/transferRate';
 
-// Рыночный курс «to за 1 from»: на дату перевода, если она в прошлом, иначе текущий.
-// Исторического курса нет (офлайн, свежая дата) — берём последний известный.
-async function marketRate(from, to, date) {
-  const day = date && date < todayIso() ? date : 'latest';
-  const rate = await getRate(from, to, day);
-  if (rate != null || day === 'latest') return rate;
-  return getRate(from, to, 'latest');
-}
-
 export default function Transfer() {
   const { wallets, transactions, addTransfer, updateTransfer, deleteTransaction } = useApp();
   const navigate = useNavigate();
@@ -84,7 +75,8 @@ export default function Transfer() {
     const req = ++rateReq.current;
     const pairCur = { from: from.currency, to: to.currency };
     setRateStatus('loading');
-    const rate = await marketRate(pairCur.from, pairCur.to, date);
+    // getRate сам берёт текущий курс на сегодня/будущее и, если архивного нет, — последний.
+    const rate = await getRate(pairCur.from, pairCur.to, date);
     if (req !== rateReq.current) return;
     if (rate == null) { setRateStatus('error'); return; }
     setRateStatus('');
