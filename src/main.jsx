@@ -5,6 +5,15 @@ import ErrorBoundary from './components/ErrorBoundary';
 import UpdatePrompt from './components/UpdatePrompt';
 import './index.css';
 
+// Убираем метку принудительного обновления (forceUpdate) из адреса.
+{
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('_upd')) {
+    url.searchParams.delete('_upd');
+    window.history.replaceState(window.history.state, '', url.toString());
+  }
+}
+
 // Документ не прокручивается (скроллится только .app__main), но при открытии
 // клавиатуры браузер сдвигает его, чтобы показать поле ввода: iOS — всегда,
 // Android Chrome — по умолчанию (resizes-visual). Вернуть такой сдвиг жестом

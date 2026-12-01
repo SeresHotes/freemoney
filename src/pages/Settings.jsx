@@ -8,8 +8,31 @@ import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { APP_VERSION, CHANNEL, IS_DEV_CHANNEL, SPREADSHEET_TITLE } from '../config';
 import { agoLabel } from '../utils/format';
 import { downloadTemplateXlsx, downloadTemplateCsv } from '../api/tableImport';
+import { forceUpdate } from '../components/UpdatePrompt';
 
 // Версию подставляет сборка (vite define). Локально без vite — 'dev'.
+
+// Кнопка «Обновить принудительно» — загрузить последнюю версию, не дожидаясь баннера.
+function ForceUpdateButton() {
+  const [state, setState] = useState(null); // null | 'busy' | 'offline'
+  const onClick = async () => {
+    if (state === 'busy') return;
+    setState('busy');
+    if (!(await forceUpdate())) setState('offline');
+  };
+  return (
+    <>
+      <button className="btn btn--block" style={{ marginTop: '0.75rem' }} onClick={onClick} disabled={state === 'busy'}>
+        {state === 'busy' ? 'Обновляем…' : '🔄 Обновить принудительно'}
+      </button>
+      <p className="muted hint">
+        {state === 'offline'
+          ? 'Нет сети — обновиться сейчас не получится.'
+          : 'Сбрасывает кэш приложения и загружает последнюю версию. Данные не трогаются.'}
+      </p>
+    </>
+  );
+}
 
 // Извлекает spreadsheetId из вставленной ссылки или id.
 function parseSpreadsheetId(input) {
@@ -532,6 +555,7 @@ export default function Settings() {
           Новая версия подтянется автоматически: когда она будет готова,
           появится баннер «Доступна новая версия».
         </p>
+        <ForceUpdateButton />
         <p className="muted hint">
           Иконки: <a href="https://github.com/microsoft/fluentui-emoji" target="_blank" rel="noreferrer">Fluent Emoji</a> © Microsoft (MIT),{' '}
           <a href="https://github.com/joypixels/emojione" target="_blank" rel="noreferrer">EmojiOne</a> © Ranks.com (CC BY 4.0).
