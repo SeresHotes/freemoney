@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import CategoryIcon from '../components/CategoryIcon';
 import { ICON_STYLES } from '../utils/emojiArt';
+import { moreSections } from '../utils/navTabs';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { APP_VERSION, CHANNEL, IS_DEV_CHANNEL, SPREADSHEET_TITLE } from '../config';
 import { agoLabel } from '../utils/format';
 import { downloadTemplateXlsx, downloadTemplateCsv } from '../api/tableImport';
-import { moreSections } from '../utils/navTabs';
 
 // Версию подставляет сборка (vite define). Локально без vite — 'dev'.
 
