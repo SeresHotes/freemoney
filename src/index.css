@@ -1134,7 +1134,10 @@ h2 {
 .navbar__icon {
   font-size: 1.3rem;
 }
+/* На 360px «Статистика» в слоте шириной ~70px влезает только чуть меньшим
+   кеглем; с 390px — обычный 0.75rem. */
 .navbar__label {
+  font-size: clamp(0.66rem, 3.05vw, 0.75rem);
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
