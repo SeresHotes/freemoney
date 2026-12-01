@@ -87,6 +87,30 @@ export async function checkAndApplyUpdate() {
   return applyUpdate(reg);
 }
 
+// Принудительное обновление (кнопка в настройках): на случай, когда баннер не
+// появляется или приложение застряло на старой версии. Снимаем service worker
+// и чистим Cache Storage, затем грузим страницу из сети в обход HTTP-кэша —
+// так гарантированно подтягивается последняя сборка. Данные лежат в IndexedDB
+// и не затрагиваются. Без сети не выполняем: без SW и кэша приложение не
+// откроется офлайн.
+export async function forceUpdate() {
+  if (!navigator.onLine) return false;
+  const sw = navigator.serviceWorker;
+  if (sw?.getRegistrations) {
+    const regs = await sw.getRegistrations().catch(() => []);
+    await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+  }
+  if (window.caches) {
+    const keys = await caches.keys().catch(() => []);
+    await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
+  }
+  // Параметр в URL — чтобы index.html не пришёл из HTTP-кэша браузера.
+  const url = new URL(window.location.href);
+  url.searchParams.set('_upd', Date.now().toString(36));
+  window.location.replace(url.toString());
+  return true;
+}
+
 // Баннер «Доступна новая версия». Появляется, когда service worker скачал
 // новую сборку и ждёт активации. Обновление применяется только по клику —
 // молча страницу не перезагружаем, чтобы не потерять несохранённый ввод.
