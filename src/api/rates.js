@@ -56,13 +56,15 @@ export function getCachedLatest(base) {
   }
 }
 
-async function fetchMap(lower, date) {
+// Курсы с сервера: { map, date } — date из ответа (на какой день курсы; у
+// «latest» это может быть вчера), если сервер её прислал. null — не достали.
+async function fetchRates(lower, date) {
   for (const url of [PRIMARY(lower, date), FALLBACK(lower, date)]) {
     try {
       const resp = await fetch(url);
       if (!resp.ok) continue;
       const data = await resp.json();
-      if (data[lower]) return data[lower];
+      if (data[lower]) return { map: data[lower], date: typeof data.date === 'string' ? data.date : undefined };
     } catch {
       /* пробуем следующий источник */
     }
@@ -70,17 +72,22 @@ async function fetchMap(lower, date) {
   return null;
 }
 
-// Текущие курсы: { date, map }. Сегодняшние — из кэша; иначе запрос, а при
-// сбое — последние сохранённые (могут быть старыми; date это показывает).
+async function fetchMap(lower, date) {
+  return (await fetchRates(lower, date))?.map ?? null;
+}
+
+// Текущие курсы: { date, map, rateDate? }. Сегодняшние — из кэша; иначе запрос,
+// а при сбое — последние сохранённые (могут быть старыми; date это показывает).
+// date — когда курсы скачаны, rateDate — на какой день они (из ответа сервера).
 // null — курсов нет вообще (ни сети, ни кэша).
 export async function getLatestRates(base) {
   const lower = base.toLowerCase();
   const cached = getCachedLatest(lower);
   const today = todayIso();
   if (cached?.map && cached.date === today) return cached;
-  const map = await fetchMap(lower, 'latest');
-  if (map) {
-    const fresh = { date: today, map };
+  const got = await fetchRates(lower, 'latest');
+  if (got) {
+    const fresh = { date: today, map: got.map, ...(got.date ? { rateDate: got.date } : {}) };
     try {
       localStorage.setItem(latestKey(lower), JSON.stringify(fresh));
     } catch {
@@ -91,33 +98,49 @@ export async function getLatestRates(base) {
   return cached?.map ? cached : null;
 }
 
-// Карта курсов { код: курс } для базовой валюты на дату (или на сегодня).
-// date === 'latest' | 'YYYY-MM-DD'. Возвращает { ...rates } либо null при сбое.
+// Карта курсов на дату с днём, на который они на самом деле: { map, date } либо
+// null при сбое. date === 'latest' | 'YYYY-MM-DD'.
 // Сегодня и будущие даты — это текущие курсы: архивной версии на сегодня ещё
 // может не быть (публикуется раз в сутки), а на будущее её нет никогда. Если
 // архивный курс на прошлую дату не достать (нет сети) — берём текущие, чтобы
-// операция не осталась вовсе без курса.
-export async function getRatesMap(base, date = 'latest') {
+// операция не осталась вовсе без курса (date тогда — их день, а не запрошенный).
+export async function getRatesInfo(base, date = 'latest') {
   const lower = base.toLowerCase();
-  if (date === 'latest' || !date || date >= todayIso()) return (await getLatestRates(lower))?.map ?? null;
+  const latest = async () => {
+    const l = await getLatestRates(lower);
+    return l?.map ? { map: l.map, date: l.rateDate || l.date } : null;
+  };
+  if (date === 'latest' || !date || date >= todayIso()) return latest();
   const cached = readCache(lower, date);
-  if (cached) return cached;
+  if (cached) return { map: cached, date };
   const map = await fetchMap(lower, date);
   if (map) {
     writeCache(lower, date, map);
-    return map;
+    return { map, date };
   }
-  return (await getLatestRates(lower))?.map ?? null;
+  return latest();
+}
+
+// Карта курсов { код: курс } для базовой валюты на дату (или на сегодня) либо
+// null при сбое. См. getRatesInfo.
+export async function getRatesMap(base, date = 'latest') {
+  return (await getRatesInfo(base, date))?.map ?? null;
+}
+
+// Курс с днём, на который он: { rate, date } (date — null для одной валюты)
+// либо null, если курс неизвестен.
+export async function getRateInfo(from, to, date = 'latest') {
+  if (!from || !to) return null;
+  if (from.toLowerCase() === to.toLowerCase()) return { rate: 1, date: null };
+  const info = await getRatesInfo(from, date);
+  const rate = info?.map?.[to.toLowerCase()];
+  return typeof rate === 'number' && rate > 0 ? { rate, date: info.date } : null;
 }
 
 // Курс: сколько единиц `to` за 1 единицу `from` на дату. Коды валют — без учёта
 // регистра. null — курс неизвестен (никогда не 1:1 «по умолчанию»).
 export async function getRate(from, to, date = 'latest') {
-  if (!from || !to) return null;
-  if (from.toLowerCase() === to.toLowerCase()) return 1;
-  const map = await getRatesMap(from, date);
-  const rate = map?.[to.toLowerCase()];
-  return typeof rate === 'number' && rate > 0 ? rate : null;
+  return (await getRateInfo(from, to, date))?.rate ?? null;
 }
 
 // Конвертация суммы. Возвращает null, если курс недоступен.

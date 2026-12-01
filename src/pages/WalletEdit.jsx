@@ -4,7 +4,7 @@ import BackButton from '../components/BackButton';
 import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
-import { walletBalance } from '../utils/finance';
+import { walletBalance, isZeroBalance } from '../utils/finance';
 
 export default function WalletEdit() {
   const { name: nameParam } = useParams();
@@ -63,7 +63,17 @@ export default function WalletEdit() {
     }
   };
 
+  // Архивация обратима: кошелёк прячется из списков и итогов, операции остаются.
+  // Если на счёте остались деньги — предупреждаем, чтобы их можно было сначала
+  // перевести или обнулить корректировкой.
   const toggleArchive = async () => {
+    if (!current.archived && !isZeroBalance(currentBalance)) {
+      const ok = window.confirm(
+        `На счёте осталось ${formatAmount(currentBalance, current.currency)} — в архиве он не будет учитываться в итогах.\n\n`
+        + 'Можно сначала перевести деньги на другой кошелёк или указать реальный баланс 0. Всё равно архивировать?',
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       await setWalletArchived(current, !current.archived);
@@ -120,9 +130,16 @@ export default function WalletEdit() {
 
         <button className="btn btn--block btn--primary" type="submit" disabled={busy}>Сохранить</button>
         {editing && (
-          <button type="button" className={`btn btn--block${!current.archived ? ' btn--danger' : ''}`} onClick={toggleArchive} disabled={busy}>
-            {!current.archived ? 'Удалить' : 'Восстановить'}
-          </button>
+          <>
+            <button type="button" className="btn btn--block" onClick={toggleArchive} disabled={busy}>
+              {!current.archived ? '🗄️ Архивировать' : '↩️ Восстановить из архива'}
+            </button>
+            <p className="muted hint hint--tight">
+              {current.archived
+                ? 'Кошелёк в архиве: скрыт из списков и выбора, его остаток не входит в итоги. Операции сохранены.'
+                : 'Архивация прячет кошелёк из списков и итогов, операции сохраняются. Вернуть можно в любой момент.'}
+            </p>
+          </>
         )}
       </form>
     </div>
