@@ -87,6 +87,8 @@ export default function TemplateEdit() {
     }
   };
 
+  // Удаление — с подтверждением; после него — плашка «Шаблон удалён · Отменить»
+  // (см. deleteTemplate в AppContext), отмена вернёт шаблон на его место.
   const remove = async () => {
     if (!window.confirm(`Удалить шаблон «${current.name}»?`)) return;
     setBusy(true);
@@ -206,7 +208,7 @@ export default function TemplateEdit() {
         <button className="btn btn--block btn--primary" type="submit" disabled={busy}>Сохранить</button>
         {editing && (
           <button type="button" className="btn btn--block btn--danger" onClick={remove} disabled={busy}>
-            Удалить шаблон
+            🗑️ Удалить шаблон
           </button>
         )}
       </form>
