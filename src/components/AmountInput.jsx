@@ -45,6 +45,15 @@ export default function AmountInput({
   // поменяла форма (пересчёт, смена кошелька) и выражение надо сбросить.
   const emitted = useRef(value ?? '');
   const caret = useRef(null);
+  const exprRef = useRef(expr);
+  exprRef.current = expr;
+  // Уход из поля обрабатываем с задержкой: панель и строка «= …» при этом
+  // исчезают, вёрстка сдвигается вверх — и тап по «Сохранить» (который и увёл
+  // фокус) промахнулся бы мимо кнопки. Ждём, пока палец/кнопка мыши отпущены
+  // и клик дошёл до цели.
+  const pointerDown = useRef(false);
+  const blurTimer = useRef(null);
+  const blurPending = useRef(false);
 
   useEffect(() => {
     const v = value ?? '';
@@ -53,6 +62,29 @@ export default function AmountInput({
       setExpr(v);
     }
   }, [value]);
+
+  const scheduleBlur = () => {
+    blurPending.current = false;
+    clearTimeout(blurTimer.current);
+    blurTimer.current = setTimeout(() => finishBlur.current?.(), 150);
+  };
+
+  useEffect(() => {
+    const down = () => { pointerDown.current = true; };
+    const up = () => {
+      pointerDown.current = false;
+      if (blurPending.current) scheduleBlur();
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('pointerup', up, true);
+    document.addEventListener('pointercancel', up, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('pointerup', up, true);
+      document.removeEventListener('pointercancel', up, true);
+      clearTimeout(blurTimer.current);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (caret.current == null || !inputRef.current) return;
@@ -70,13 +102,32 @@ export default function AmountInput({
   };
 
   const collapse = () => {
-    if (!isExpression(expr)) return;
-    const v = evaluate(expr);
+    const cur = exprRef.current;
+    if (!isExpression(cur)) return;
+    const v = evaluate(cur);
     if (v == null) return; // ошибку оставляем на виду — пусть поправят
     const out = formatResult(v);
     setExpr(out);
-    emitted.current = out;
-    if (out !== value) onChange(out);
+    if (out !== emitted.current) {
+      emitted.current = out;
+      onChange(out);
+    }
+  };
+
+  // Через ref — таймер и обработчик pointerup видят свежие onChange/выражение.
+  const finishBlur = useRef(null);
+  finishBlur.current = () => {
+    setFocused(false);
+    collapse();
+  };
+  const onBlur = () => {
+    if (pointerDown.current) blurPending.current = true;
+    else scheduleBlur();
+  };
+  const onFocus = () => {
+    blurPending.current = false;
+    clearTimeout(blurTimer.current);
+    setFocused(true);
   };
 
   const insert = (piece) => {
@@ -117,8 +168,8 @@ export default function AmountInput({
           placeholder={placeholder}
           value={expr}
           onChange={(e) => update(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => { setFocused(false); collapse(); }}
+          onFocus={onFocus}
+          onBlur={onBlur}
           {...rest}
         />
         {trailing}
