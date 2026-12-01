@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCachedLatest, getLatestRates, getRate, getRatesMap, toBaseAmount } from './rates';
+import { getCachedLatest, getLatestRates, getRate, getRateInfo, getRatesMap, toBaseAmount } from './rates';
 import { todayIso } from '../utils/format';
 
 // Простой localStorage для node-окружения тестов.
@@ -120,5 +120,26 @@ describe('toBaseAmount', () => {
     expect(toBaseAmount(10, 'GBP', 'RUB', map)).toBeNull();
     expect(toBaseAmount(10, 'USD', 'RUB', null)).toBeNull();
     expect(toBaseAmount(10, 'USD', 'RUB', { usd: 0 })).toBeNull();
+  });
+});
+
+describe('getRateInfo — день курса', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('архив — запрошенная дата; текущие — дата из ответа; фолбэк — день текущих', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url.includes('2026-01-10')) return { ok: true, json: async () => ({ date: '2026-01-10', usd: { eur: 0.8 } }) };
+      if (url.includes('latest')) return { ok: true, json: async () => ({ date: '2026-12-01', usd: { eur: 0.9 } }) };
+      return { ok: false };
+    }));
+    expect(await getRateInfo('USD', 'EUR', '2026-01-10')).toEqual({ rate: 0.8, date: '2026-01-10' });
+    expect(await getRateInfo('USD', 'EUR', todayIso())).toEqual({ rate: 0.9, date: '2026-12-01' });
+    expect(await getRateInfo('USD', 'EUR', '2026-01-11')).toEqual({ rate: 0.9, date: '2026-12-01' });
+    expect(await getRateInfo('USD', 'usd')).toEqual({ rate: 1, date: null });
   });
 });
