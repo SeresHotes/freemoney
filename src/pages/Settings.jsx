@@ -418,7 +418,7 @@ export default function Settings() {
     try {
       const text = await file.text();
       const r = await importAll(text);
-      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}`);
+      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.templates ? `, шаблонов ${r.templates}` : ''}`);
     } catch {
       setMessage('Ошибка импорта. Проверьте, что это файл резервной копии FreeMoney (.json).');
     } finally {
@@ -428,7 +428,7 @@ export default function Settings() {
 
   const handleReset = async () => {
     const ok = window.confirm(
-      'Удалить ВСЕ данные на этом устройстве: операции, кошельки, категории, теги и настройки?\n\n'
+      'Удалить ВСЕ данные на этом устройстве: операции, кошельки, категории, теги, шаблоны и настройки?\n\n'
       + 'Синхронизация с Google будет отключена, сама таблица не изменится. '
       + 'Отменить это нельзя — сначала сделайте экспорт резервной копии.',
     );
@@ -455,6 +455,7 @@ export default function Settings() {
           <button className="btn btn--block" onClick={() => navigate('/categories')}>🏷️ Категории</button>
           <button className="btn btn--block" onClick={() => navigate('/wallets')}>👛 Кошельки</button>
           <button className="btn btn--block" onClick={() => navigate('/tags')}>🔖 Теги</button>
+          <button className="btn btn--block" onClick={() => navigate('/templates')}>⚡ Шаблоны</button>
         </div>
       </section>
 

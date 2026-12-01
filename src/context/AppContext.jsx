@@ -19,10 +19,18 @@ import { walletBalance } from '../utils/finance';
 import { assignMissingColors, pickColor } from '../utils/categoryColors';
 import { migrateIcon } from '../utils/legacyIcons';
 import { DEFAULT_ICON_STYLE, SERVICE_ICONS, ensureArt, iconStyleOf } from '../utils/emojiArt';
+import { normalizeTemplate, renameInTemplates, sortTemplates } from '../utils/templates';
 
 const AppContext = createContext(null);
 
 const SYNC_DEBOUNCE_MS = 1500;
+
+// Заменить в списке записи с теми же id (каскад переименования в шаблоны).
+const replaceIn = (list, changed) => {
+  if (!changed.length) return list;
+  const byId = new Map(changed.map((t) => [t.id, t]));
+  return list.map((t) => byId.get(t.id) || t);
+};
 
 export function AppProvider({ children }) {
   const [status, setStatus] = useState('loading');
@@ -32,6 +40,7 @@ export function AppProvider({ children }) {
   const [transactions, setTransactions] = useState([]);
   const [wallets, setWallets] = useState([]);
   const [tags, setTags] = useState([]);
+  const [templates, setTemplates] = useState([]);
   const [baseCurrency, setBaseCurrency] = useState(DEFAULT_BASE_CURRENCY);
   const [iconStyle, setIconStyle] = useState(DEFAULT_ICON_STYLE);
   const [error, setError] = useState(null);
@@ -79,7 +88,7 @@ export function AppProvider({ children }) {
 
   // Загрузка всех данных с нормализацией операций (кошелёк/валюта по умолчанию).
   const loadData = useCallback(async (backend) => {
-    const { categories: fetchedCats, transactions: txs, wallets: wls, tags: tgs, settings } =
+    const { categories: fetchedCats, transactions: txs, wallets: wls, tags: tgs, settings, templates: tpls } =
       await backend.fetchAll();
     // Категориям без цвета (старые данные, импорт, чужое устройство) — раздаём
     // случайные свободные цвета и сохраняем, чтобы цвет больше не менялся.
@@ -110,6 +119,7 @@ export function AppProvider({ children }) {
     setCategories(cats);
     setWallets(wls);
     setTags(tgs);
+    setTemplates(tpls || []);
     setBaseCurrency(base);
     setTransactions(normalized);
   }, []);
@@ -562,6 +572,7 @@ export function AppProvider({ children }) {
           setTransactions((prev) =>
             prev.map((t) => (t.category === oldName ? { ...t, category: patch.name } : t)),
           );
+          setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'category', oldName, patch.name)));
         }
         setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
       }),
@@ -587,6 +598,7 @@ export function AppProvider({ children }) {
         setTransactions((prev) =>
           prev.map((t) => (t.wallet === oldName ? { ...t, wallet: newName } : t)),
         );
+        setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'wallet', oldName, newName)));
       }
       await backendRef.current.updateWallet(newName, {
         currency: patch.currency, kind: patch.kind,
@@ -654,8 +666,54 @@ export function AppProvider({ children }) {
             : t
         )),
       );
+      setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'tags', oldName, newName)));
     }),
     [mutate],
+  );
+
+  // --- Шаблоны операций -----------------------------------------------------
+  // Создать (без id) или перезаписать шаблон. Новый встаёт в конец списка.
+  const saveTemplate = useCallback(
+    (tpl) =>
+      mutate(async () => {
+        const isNew = !tpl.id;
+        const order = isNew
+          ? templates.reduce((m, t) => Math.max(m, (t.order ?? 0) + 1), 0)
+          : tpl.order ?? templates.find((t) => t.id === tpl.id)?.order ?? 0;
+        const rec = normalizeTemplate({ ...tpl, id: tpl.id || newId(), order });
+        await backendRef.current.saveTemplate(rec);
+        setTemplates((prev) => sortTemplates(isNew ? [...prev, rec] : prev.map((t) => (t.id === rec.id ? rec : t))));
+        return rec;
+      }),
+    [mutate, templates],
+  );
+
+  const deleteTemplate = useCallback(
+    (id) =>
+      mutate(async () => {
+        await backendRef.current.deleteTemplate(id);
+        setTemplates((prev) => prev.filter((t) => t.id !== id));
+      }),
+    [mutate],
+  );
+
+  // Сдвинуть шаблон на позицию вверх/вниз (delta = -1 | 1): порядок на главной.
+  // Порядок перенумеровываем подряд, сохраняем только изменившиеся шаблоны.
+  const moveTemplate = useCallback(
+    (id, delta) =>
+      mutate(async () => {
+        const list = sortTemplates(templates);
+        const i = list.findIndex((t) => t.id === id);
+        const j = i + delta;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        const next = list.map((t, order) => ({ ...t, order }));
+        for (const t of next) {
+          if (templates.find((x) => x.id === t.id)?.order !== t.order) await backendRef.current.saveTemplate(t);
+        }
+        setTemplates(next);
+      }),
+    [mutate, templates],
   );
 
   // --- Настройки ------------------------------------------------------------
@@ -682,8 +740,8 @@ export function AppProvider({ children }) {
 
   // --- Резервная копия (единый JSON) ----------------------------------------
   const exportAll = useCallback(
-    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions }),
-    [baseCurrency, wallets, categories, tags, transactions],
+    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates }),
+    [baseCurrency, wallets, categories, tags, transactions, templates],
   );
 
   const importAll = useCallback(
@@ -761,6 +819,7 @@ export function AppProvider({ children }) {
     transactions,
     wallets,
     tags,
+    templates,
     baseCurrency,
     iconStyle,
     setIconStylePref,
@@ -803,6 +862,9 @@ export function AppProvider({ children }) {
     addTag,
     setTagArchived,
     renameTag,
+    saveTemplate,
+    deleteTemplate,
+    moveTemplate,
     setBaseCurrencyPref,
     exportAll,
     importAll,

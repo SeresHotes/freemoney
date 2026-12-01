@@ -5,7 +5,7 @@ import { isArchived } from '../utils/model';
 
 const VERSION = 2;
 
-export function exportBackup({ baseCurrency, wallets, categories, tags, transactions }) {
+export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [] }) {
   const payload = {
     app: 'freemoney',
     version: VERSION,
@@ -19,6 +19,10 @@ export function exportBackup({ baseCurrency, wallets, categories, tags, transact
       origAmount: t.origAmount, origCurrency: t.origCurrency, groupId: t.groupId,
       time: t.time || '', rate: t.rate ?? null,
     })),
+    templates: templates.map((t) => ({
+      id: t.id, name: t.name, type: t.type, wallet: t.wallet, currency: t.currency, amount: t.amount,
+      category: t.category, tags: t.tags, note: t.note, order: t.order ?? 0,
+    })),
   };
   downloadFile('freemoney-backup.json', JSON.stringify(payload, null, 2), 'application/json');
 }
@@ -31,7 +35,7 @@ export async function importBackup(text, backend, current) {
   const data = JSON.parse(text.replace(/^﻿/, ''));
   if (data.app !== 'freemoney') throw new Error('Не файл резервной копии FreeMoney');
 
-  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0 };
+  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, templates: 0 };
 
   // Кошельки — по имени (upsert). Для старых бэкапов (с полем id и t.wallet=id)
   // строим карту old.id → имя, чтобы перевести ссылки операций на имя кошелька.
@@ -106,6 +110,13 @@ export async function importBackup(text, backend, current) {
   // deviceBackend: замена по id), в отличие от addTransactions (в device дописывает).
   for (const tx of toUpdate) await backend.updateTransaction(tx);
   result.transactions = toAdd.length + toUpdate.length;
+
+  // Шаблоны — по id (upsert). В бэкапах до появления шаблонов поля нет.
+  for (const t of data.templates || []) {
+    if (!t?.id || !t.name) continue;
+    await backend.saveTemplate(t);
+    result.templates += 1;
+  }
 
   // Базовая валюта.
   if (data.baseCurrency) await backend.setSetting('baseCurrency', data.baseCurrency);
