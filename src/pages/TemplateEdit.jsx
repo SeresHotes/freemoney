@@ -143,7 +143,8 @@ export default function TemplateEdit() {
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
             >
-              <option value="">{wallet ? `${walletCurrency} (кошелька)` : 'кошелька'}</option>
+              {/* не задана — валюта кошелька операции */}
+              <option value="">{wallet ? walletCurrency : 'авто'}</option>
               {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
             </select>
           </div>

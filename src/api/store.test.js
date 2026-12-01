@@ -65,3 +65,24 @@ describe('store: колонки более новой схемы', () => {
     expect(hydrateExtra('categories', rec)).toBe(rec);
   });
 });
+
+describe('store: лист Templates', () => {
+  it('пустые ячейки — незаданные поля; круг чтение → запись сохраняет строку', async () => {
+    const HEAD = ['id', 'name', 'type', 'wallet', 'currency', 'amount', 'category', 'tags', 'note', 'order', 'updatedAt', 'deleted'];
+    sheets.Templates = [
+      HEAD,
+      ['t1', 'Кофе', 'expense', '', '', '250', 'Кафе', '', '', '0', '2026-01-01 10:00:00', ''],
+      ['t2', 'ЗП', 'income', 'Карта', 'USD', '', '', 'работа, бонус', 'аванс', '1', '2026-01-01 10:00:00', '', 'будущее'],
+    ];
+    const { templates } = await fetchAllForSync('id');
+    expect(templates[0]).toMatchObject({ id: 't1', type: 'expense', wallet: '', currency: '', amount: 250, category: 'Кафе', tags: [] });
+    expect(templates[1]).toMatchObject({ id: 't2', type: 'income', wallet: 'Карта', currency: 'USD', amount: null, tags: ['работа', 'бонус'], note: 'аванс', order: 1 });
+    expect(templates[1].extra).toEqual(['будущее']);
+
+    await overwriteEntity('id', 'templates', templates);
+    expect(sheets.Templates.slice(1)).toEqual([
+      ['t1', 'Кофе', 'expense', '', '', 250, 'Кафе', '', '', 0, '2026-01-01 10:00:00', ''],
+      ['t2', 'ЗП', 'income', 'Карта', 'USD', '', '', 'работа, бонус', 'аванс', 1, '2026-01-01 10:00:00', '', 'будущее'],
+    ]);
+  });
+});
