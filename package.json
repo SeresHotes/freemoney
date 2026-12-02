@@ -33,6 +33,7 @@
     "@iconify-json/fluent-emoji-high-contrast": "^1.2.6",
     "@vitejs/plugin-react": "^4.3.4",
     "emojibase-data": "^17.0.0",
+    "fake-indexeddb": "^6.2.8",
     "sharp": "^0.33.5",
     "vite": "^6.0.3",
     "vite-plugin-pwa": "^0.21.1",

@@ -1,0 +1,136 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { initLocalStore, createLocalBackend, rawDump, resetLocalStore } from './localBackend';
+import { DEFAULT_CATEGORIES } from './defaults';
+
+// newId() берёт window.crypto — в node окна нет.
+globalThis.window ??= globalThis;
+
+// Каждый тест — с чистой «браузерной» базой.
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+});
+
+const live = (rows) => rows.filter((r) => !r.deleted);
+
+describe('initLocalStore — посев дефолтов', () => {
+  it('на пустом сторе сеет категории, кошелёк и базовую валюту по одному разу', async () => {
+    expect(await initLocalStore()).toBe(true);
+    const d = await rawDump();
+    expect(d.categories).toHaveLength(DEFAULT_CATEGORIES.length);
+    expect(d.wallets.map((w) => w.name)).toEqual(['Основной']);
+    expect(d.settings.filter((s) => s.key === 'baseCurrency')).toHaveLength(1);
+  });
+
+  it('повторный вызов ничего не добавляет', async () => {
+    await initLocalStore();
+    expect(await initLocalStore()).toBe(false);
+    expect((await rawDump()).categories).toHaveLength(DEFAULT_CATEGORIES.length);
+  });
+
+  it('параллельные вызовы (StrictMode, две вкладки) не задваивают категории', async () => {
+    const results = await Promise.all([initLocalStore(), initLocalStore(), initLocalStore()]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const d = await rawDump();
+    expect(d.categories).toHaveLength(DEFAULT_CATEGORIES.length);
+    expect(new Set(d.categories.map((c) => c.name)).size).toBe(DEFAULT_CATEGORIES.length);
+    expect(d.wallets).toHaveLength(1);
+  });
+
+  it('не трогает существующие кошелёк и валюту при посеве категорий', async () => {
+    await initLocalStore();
+    const backend = createLocalBackend();
+    await backend.addWallet({ name: 'Карта', currency: 'USD', kind: 'card' });
+    await backend.setSetting('baseCurrency', 'USD');
+    // Стор категорий опустел (например, его очистили), кошельки остались.
+    const db = await new Promise((res) => { const r = indexedDB.open('freemoney'); r.onsuccess = () => res(r.result); });
+    await new Promise((res) => { const tx = db.transaction('categories', 'readwrite'); tx.objectStore('categories').clear(); tx.oncomplete = res; });
+    db.close();
+    const before = await rawDump();
+
+    expect(await initLocalStore()).toBe(true);
+    const after = await rawDump();
+    expect(after.categories).toHaveLength(DEFAULT_CATEGORIES.length);
+    expect(after.wallets).toEqual(before.wallets);
+    expect(after.settings).toEqual(before.settings);
+  });
+
+  it('resetLocalStore заново сеет дефолты ровно один раз', async () => {
+    await initLocalStore();
+    await resetLocalStore();
+    expect((await rawDump()).categories).toHaveLength(DEFAULT_CATEGORIES.length);
+  });
+});
+
+// Заложить в стор «как у пострадавших» — по копии каждой дефолтной категории.
+async function seedDuplicates(mutate = (c) => c) {
+  await Promise.all([initLocalStore()]);
+  const d = await rawDump();
+  const db = await new Promise((res) => { const r = indexedDB.open('freemoney'); r.onsuccess = () => res(r.result); });
+  await new Promise((res) => {
+    const tx = db.transaction('categories', 'readwrite');
+    for (const c of d.categories) {
+      const copy = mutate({ ...c, id: `zz-${c.id}`, color: '#123456' });
+      if (copy) tx.objectStore('categories').put(copy);
+    }
+    tx.oncomplete = res;
+  });
+  db.close();
+  return d.categories;
+}
+
+describe('ensureSchema — чистка задвоенных категорий', () => {
+  it('точные копии гасит tombstone-ом, оставляя по одной категории', async () => {
+    const originals = await seedDuplicates();
+    expect(live((await rawDump()).categories)).toHaveLength(DEFAULT_CATEGORIES.length * 2);
+
+    const backend = createLocalBackend();
+    await backend.ensureSchema();
+
+    const cats = (await rawDump()).categories;
+    // Tombstone, а не физическое удаление — чтобы удаление уехало в таблицу.
+    expect(cats).toHaveLength(DEFAULT_CATEGORIES.length * 2);
+    const alive = live(cats);
+    expect(alive).toHaveLength(DEFAULT_CATEGORIES.length);
+    // Выживает запись с наименьшим id (детерминированно) — здесь оригиналы.
+    expect(alive.map((c) => c.id).sort()).toEqual(originals.map((c) => c.id).sort());
+    expect(cats.filter((c) => c.deleted).every((c) => c.id.startsWith('zz-'))).toBe(true);
+
+    const ui = await backend.fetchCategories();
+    expect(ui).toHaveLength(DEFAULT_CATEGORIES.length);
+  });
+
+  it('операции, ссылающиеся на категорию (по имени), остаются привязанными', async () => {
+    await seedDuplicates();
+    const backend = createLocalBackend();
+    await backend.addTransaction({
+      id: 'tx1',
+      date: '2026-12-01', time: '10:00:00', type: 'expense', amount: -100,
+      category: 'Продукты', wallet: 'Основной', currency: 'RUB', tags: [], note: '',
+    });
+    await backend.ensureSchema();
+    const cats = await backend.fetchCategories();
+    expect(cats.filter((c) => c.name === 'Продукты')).toHaveLength(1);
+    const txs = await backend.fetchTransactions();
+    for (const t of txs) expect(cats.some((c) => c.name === t.category)).toBe(true);
+  });
+
+  it('отличающиеся копии (другая иконка) не трогает', async () => {
+    await seedDuplicates((c) => (c.name === 'Транспорт' ? { ...c, icon: '🚌' } : null));
+    const backend = createLocalBackend();
+    await backend.ensureSchema();
+    const cats = await backend.fetchCategories();
+    expect(cats.filter((c) => c.name === 'Транспорт')).toHaveLength(2);
+    expect(cats).toHaveLength(DEFAULT_CATEGORIES.length + 1);
+  });
+
+  it('повторный запуск ничего не меняет', async () => {
+    await seedDuplicates();
+    const backend = createLocalBackend();
+    await backend.ensureSchema();
+    const first = (await rawDump()).categories;
+    await backend.ensureSchema();
+    expect((await rawDump()).categories).toEqual(first);
+  });
+});
