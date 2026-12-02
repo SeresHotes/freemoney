@@ -19,7 +19,7 @@ import { walletBalance } from '../utils/finance';
 import { assignMissingColors, pickColor } from '../utils/categoryColors';
 import { migrateIcon } from '../utils/legacyIcons';
 import { DEFAULT_ICON_STYLE, SERVICE_ICONS, ensureArt, iconStyleOf } from '../utils/emojiArt';
-import { normalizeTemplate, renameInTemplates, sortTemplates } from '../utils/templates';
+import { normalizeTemplate, placeTemplate, renameInTemplates, sortTemplates } from '../utils/templates';
 import { normalizeNavTabs, serializeNavTabs } from '../utils/navTabs';
 
 const AppContext = createContext(null);
@@ -42,6 +42,11 @@ export function AppProvider({ children }) {
   const [wallets, setWallets] = useState([]);
   const [tags, setTags] = useState([]);
   const [templates, setTemplates] = useState([]);
+  // Свежий список шаблонов — для «Отменить» удаление (колбэк живёт дольше рендера).
+  const templatesRef = useRef(templates);
+  templatesRef.current = templates;
+  // Плашка «… · Отменить» (UndoToast): { id, text, undo } | null.
+  const [undoToast, setUndoToast] = useState(null);
   const [baseCurrency, setBaseCurrency] = useState(DEFAULT_BASE_CURRENCY);
   const [iconStyle, setIconStyle] = useState(DEFAULT_ICON_STYLE);
   // Разделы нижнего меню (см. utils/navTabs.js).
@@ -705,32 +710,53 @@ export function AppProvider({ children }) {
     [mutate, templates],
   );
 
-  const deleteTemplate = useCallback(
-    (id) =>
+  // Показать плашку «text · Отменить» (~5 с, см. UndoToast); undo — что сделать по «Отменить».
+  const showUndo = useCallback((text, undo) => setUndoToast({ id: newId(), text, undo }), []);
+  const dismissUndo = useCallback((id) => setUndoToast((cur) => (!id || cur?.id === id ? null : cur)), []);
+
+  // Вернуть удалённый шаблон на прежнее место в списке (index) — «Отменить».
+  const restoreTemplate = useCallback(
+    (rec, index) =>
       mutate(async () => {
-        await backendRef.current.deleteTemplate(id);
-        setTemplates((prev) => prev.filter((t) => t.id !== id));
+        const alive = { ...rec, deleted: false };
+        const { list, changed } = placeTemplate(
+          [...templatesRef.current.filter((t) => t.id !== rec.id), alive], rec.id, index,
+        );
+        const restored = list.find((t) => t.id === rec.id);
+        for (const t of changed) if (t !== restored) await backendRef.current.saveTemplate(t);
+        await backendRef.current.saveTemplate(restored);
+        setTemplates(list);
       }),
     [mutate],
   );
 
-  // Сдвинуть шаблон на позицию вверх/вниз (delta = -1 | 1): порядок на главной.
-  // Порядок перенумеровываем подряд, сохраняем только изменившиеся шаблоны.
-  const moveTemplate = useCallback(
-    (id, delta) =>
+  // Удаление шаблона (из редактора и из меню чипа на главной) — с плашкой
+  // «Шаблон удалён · Отменить».
+  const deleteTemplate = useCallback(
+    (id) =>
       mutate(async () => {
-        const list = sortTemplates(templates);
-        const i = list.findIndex((t) => t.id === id);
-        const j = i + delta;
-        if (i < 0 || j < 0 || j >= list.length) return;
-        [list[i], list[j]] = [list[j], list[i]];
-        const next = list.map((t, order) => ({ ...t, order }));
-        for (const t of next) {
-          if (templates.find((x) => x.id === t.id)?.order !== t.order) await backendRef.current.saveTemplate(t);
-        }
-        setTemplates(next);
+        const list = sortTemplates(templatesRef.current);
+        const index = list.findIndex((t) => t.id === id);
+        const rec = list[index];
+        await backendRef.current.deleteTemplate(id);
+        setTemplates((prev) => prev.filter((t) => t.id !== id));
+        if (rec) showUndo('Шаблон удалён', () => restoreTemplate(rec, index));
       }),
-    [mutate, templates],
+    [mutate, showUndo, restoreTemplate],
+  );
+
+  // Поставить шаблон на место index (перетаскивание в списке): порядок на
+  // главной и в форме. Порядок перенумеровываем подряд, сохраняем только изменившиеся.
+  const placeTemplateAt = useCallback(
+    (id, index) =>
+      mutate(async () => {
+        const { list, changed } = placeTemplate(templatesRef.current, id, index);
+        if (!changed.length) return;
+        // Сразу показываем новый порядок, сохраняем следом.
+        setTemplates(list);
+        for (const t of changed) await backendRef.current.saveTemplate(t);
+      }),
+    [mutate],
   );
 
   // --- Настройки ------------------------------------------------------------
@@ -894,7 +920,9 @@ export function AppProvider({ children }) {
     renameTag,
     saveTemplate,
     deleteTemplate,
-    moveTemplate,
+    placeTemplateAt,
+    undoToast,
+    dismissUndo,
     setBaseCurrencyPref,
     exportAll,
     importAll,

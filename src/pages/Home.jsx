@@ -198,6 +198,7 @@ export default function Home() {
   const tplUrl = (t) => addUrl(t.type, `tpl=${encodeURIComponent(t.id)}`);
   const heldCat = heldTpl && categories.find((c) => c.name === heldTpl.category);
   const heldCur = heldTpl && templateCurrency(heldTpl, wallets);
+  // Тот же путь, что в редакторе шаблона: подтверждение и плашка «Отменить».
   const removeHeld = async () => {
     if (!window.confirm(`Удалить шаблон «${heldTpl.name}»?`)) return;
     await deleteTemplate(heldTpl.id);
@@ -307,7 +308,7 @@ export default function Home() {
           <div className="tpl-sheet__actions">
             <button className="btn btn--block btn--primary" onClick={() => navigate(tplUrl(heldTpl))}>📝 Открыть в форме</button>
             <button className="btn btn--block" onClick={() => navigate(`/templates/${encodeURIComponent(heldTpl.id)}/edit`)}>✏️ Изменить шаблон</button>
-            <button className="btn btn--block btn--danger" onClick={removeHeld}>Удалить шаблон</button>
+            <button className="btn btn--block btn--danger" onClick={removeHeld}>🗑️ Удалить шаблон</button>
           </div>
         </BottomSheet>
       )}

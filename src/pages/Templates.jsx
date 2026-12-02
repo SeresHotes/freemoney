@@ -5,13 +5,29 @@ import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { templateCurrency } from '../utils/templates';
 import { DEFAULT_ICON } from '../api/defaults';
+import { moveItem, useDragSort } from '../hooks/useDragSort';
 
 // Список шаблонов операций. Порядок здесь = порядок чипов на главной и в форме;
-// меняется стрелками ↑/↓. Тап по строке — правка шаблона.
+// меняется перетаскиванием за ручку ⠿ (с клавиатуры — стрелками на ручке).
+// Тап по строке — правка шаблона.
 export default function Templates() {
-  const { templates, categories, wallets, moveTemplate } = useApp();
+  const { templates, categories, wallets, placeTemplateAt } = useApp();
   const navigate = useNavigate();
   const catOf = new Map(categories.map((c) => [c.name, c]));
+  const ids = templates.map((t) => t.id);
+  // Строки с учётом перетаскивания: перетаскиваемая стоит на месте цели.
+  const arrange = (d) => (d ? moveItem(ids, ids.indexOf(d.id), d.target) : ids);
+  const { drag, rowRef, handleProps } = useDragSort({
+    rowKeys: arrange,
+    startTarget: (id) => ids.indexOf(id),
+    targetFor: (above) => above.length,
+    onDrop: (id, target) => { if (target !== ids.indexOf(id)) placeTemplateAt(id, target); },
+    onStep: (id, dir) => {
+      const to = ids.indexOf(id) + dir;
+      if (to >= 0 && to < ids.length) placeTemplateAt(id, to);
+    },
+  });
+  const byId = new Map(templates.map((t) => [t.id, t]));
   return (
     <div className="page">
       <SectionHeader id="templates" title="Шаблоны" />
@@ -28,7 +44,8 @@ export default function Templates() {
         ) : (
           <>
             <ul className="tpl-list">
-              {templates.map((t, i) => {
+              {arrange(drag).map((id) => {
+                const t = byId.get(id);
                 const cat = catOf.get(t.category);
                 const cur = templateCurrency(t, wallets);
                 const meta = [
@@ -38,7 +55,14 @@ export default function Templates() {
                   t.tags.length ? `#${t.tags.join(' #')}` : '',
                 ].filter(Boolean).join(' · ');
                 return (
-                  <li key={t.id} className="tpl-row">
+                  <li key={t.id} ref={rowRef(t.id)} className={`tpl-row${drag?.id === t.id ? ' drag-row--active' : ''}`}>
+                    <button
+                      {...handleProps(t.id)}
+                      className="drag-handle"
+                      aria-label={`Переместить «${t.name}» (стрелки вверх и вниз)`}
+                    >
+                      ⠿
+                    </button>
                     <button className="tpl-row__main" onClick={() => navigate(`/templates/${encodeURIComponent(t.id)}/edit`)}>
                       <span className="tpl-row__icon"><CategoryIcon icon={cat?.icon || DEFAULT_ICON} color={cat?.color} /></span>
                       <span className="tpl-row__info">
@@ -49,16 +73,12 @@ export default function Templates() {
                         {t.amount ? `${t.type === 'income' ? '+' : ''}${cur ? formatAmount(t.amount, cur) : t.amount}` : 'без суммы'}
                       </span>
                     </button>
-                    <span className="tpl-row__move">
-                      <button aria-label="Выше" disabled={i === 0} onClick={() => moveTemplate(t.id, -1)}>↑</button>
-                      <button aria-label="Ниже" disabled={i === templates.length - 1} onClick={() => moveTemplate(t.id, 1)}>↓</button>
-                    </span>
                   </li>
                 );
               })}
             </ul>
             <p className="muted hint">
-              Тап по чипу шаблона открывает форму операции уже заполненной — останется проверить и нажать
+              Порядок чипов — как в этом списке: перетащите строку за ⠿. Тап по чипу шаблона открывает форму операции уже заполненной — останется проверить и нажать
               «Сохранить». Удержание чипа на главной — меню шаблона.
             </p>
           </>

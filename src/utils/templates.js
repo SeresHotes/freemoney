@@ -109,3 +109,19 @@ export function renameInTemplates(list, field, oldName, newName) {
   }
   return changed;
 }
+
+// Поставить шаблон id на место index (среди живых, по порядку показа) и
+// перенумеровать порядок подряд с нуля. Так же возвращается удалённый шаблон
+// при «Отменить»: его кладут в список и ставят на прежнее место.
+// Возвращает { list — новый порядок, changed — шаблоны, чей order изменился
+// (их нужно сохранить) }.
+export function placeTemplate(list, id, index) {
+  const sorted = sortTemplates(list);
+  const from = sorted.findIndex((t) => t.id === id);
+  if (from < 0) return { list: sorted, changed: [] };
+  const [moved] = sorted.splice(from, 1);
+  sorted.splice(Math.max(0, Math.min(index, sorted.length)), 0, moved);
+  const next = sorted.map((t, order) => (t.order === order ? t : { ...t, order }));
+  const before = new Map((list || []).map((t) => [t.id, t]));
+  return { list: next, changed: next.filter((t) => before.get(t.id) !== t) };
+}

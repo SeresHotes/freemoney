@@ -1331,6 +1331,13 @@ code {
   cursor: default;
 }
 
+/* Плашка «… · Отменить» (UndoToast) — как «Доступна новая версия», поверх неё. */
+.undo-toast {
+  z-index: 91;
+  left: 0.75rem;
+  right: 0.75rem;
+}
+
 /* --- Главный экран: всё в одном окне, без прокрутки ------------------------ */
 /* Высота страницы = окно минус навбар (с выступом круглой кнопки). Статистика
    по категориям занимает всё свободное место: донат растягивается/сжимается
@@ -1942,6 +1949,7 @@ code {
   gap: 0.4rem;
 }
 .tpl-row {
+  position: relative; /* перетаскиваемая строка (drag-row--active) — поверх соседних */
   display: flex;
   align-items: center;
   background: var(--surface);
@@ -1955,7 +1963,7 @@ code {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.65rem 0.25rem 0.65rem 0.75rem;
+  padding: 0.65rem 0.75rem 0.65rem 0;
   background: none;
   border: none;
   color: inherit;
@@ -1986,24 +1994,6 @@ code {
   font-weight: 700;
   white-space: nowrap;
 }
-.tpl-row__move {
-  display: flex;
-  flex-direction: column;
-  padding-right: 0.25rem;
-}
-.tpl-row__move button {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font-size: 0.95rem;
-  padding: 0.1rem 0.5rem;
-  cursor: pointer;
-}
-.tpl-row__move button:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
 /* Поле суммы с калькулятором (AmountInput). */
 .amount-input {
   display: flex;
@@ -2093,7 +2083,6 @@ code {
 .nav-row {
   gap: 0.25rem;
   min-height: 3.25rem;
-  position: relative;
 }
 .nav-row__name {
   flex: 1;
@@ -2103,9 +2092,10 @@ code {
   white-space: nowrap;
   font-weight: 600;
 }
-/* Ручка: 48×52 — крупная зона касания. touch-action: none — жест на ручке
-   браузер не забирает под скролл, остальная строка скроллит как обычно. */
-.nav-row__handle {
+/* Ручка перетаскивания ⠿ (useDragSort: нижнее меню, шаблоны): 48×52 — крупная
+   зона касания. touch-action: none — жест на ручке браузер не забирает под
+   скролл, остальная строка скроллит как обычно. */
+.drag-handle {
   flex: 0 0 auto;
   width: 3rem;
   align-self: stretch;
@@ -2125,21 +2115,21 @@ code {
   -webkit-touch-callout: none;
   border-radius: var(--radius) 0 0 var(--radius);
 }
-.nav-row__handle:focus-visible {
+.drag-handle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.nav-row--drag {
+.drag-row--active {
   z-index: 2;
   border-color: var(--accent);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
-.nav-row--drag .nav-row__handle {
+.drag-row--active .drag-handle {
   color: var(--accent);
   cursor: grabbing;
 }
-.nav-dragging,
-.nav-dragging * {
+.dragging,
+.dragging * {
   user-select: none;
   -webkit-user-select: none;
   cursor: grabbing;

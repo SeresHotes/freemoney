@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeTemplate, sortTemplates, templatePrefill, templateFromForm, renameInTemplates, templateCurrency,
+  placeTemplate,
 } from './templates';
 
 describe('normalizeTemplate', () => {
@@ -93,5 +94,44 @@ describe('templateCurrency', () => {
     expect(templateCurrency({ currency: 'USD', wallet: 'Карта' }, wallets)).toBe('USD');
     expect(templateCurrency({ currency: '', wallet: 'Карта' }, wallets)).toBe('RUB');
     expect(templateCurrency({ currency: '', wallet: '' }, wallets)).toBe('');
+  });
+});
+
+describe('placeTemplate', () => {
+  const mk = (id, order) => ({ id, name: id, order });
+  const ids = (l) => l.map((t) => t.id);
+  const list = [mk('a', 0), mk('b', 1), mk('c', 2), mk('d', 3)];
+
+  it('переносит вниз и вверх, порядок — подряд с нуля', () => {
+    const down = placeTemplate(list, 'a', 2);
+    expect(ids(down.list)).toEqual(['b', 'c', 'a', 'd']);
+    expect(down.list.map((t) => t.order)).toEqual([0, 1, 2, 3]);
+    expect(ids(placeTemplate(list, 'd', 0).list)).toEqual(['d', 'a', 'b', 'c']);
+  });
+  it('сохранять нужно только изменившиеся', () => {
+    expect(ids(placeTemplate(list, 'a', 2).changed)).toEqual(['b', 'c', 'a']);
+    expect(placeTemplate(list, 'b', 1).changed).toEqual([]);
+  });
+  it('место за пределами — к краю; неизвестный id — без изменений', () => {
+    expect(ids(placeTemplate(list, 'b', 99).list)).toEqual(['a', 'c', 'd', 'b']);
+    expect(ids(placeTemplate(list, 'c', -5).list)).toEqual(['c', 'a', 'b', 'd']);
+    expect(placeTemplate(list, 'zz', 0).changed).toEqual([]);
+  });
+  it('старый порядок с дырами и повторами перенумеровывается', () => {
+    const messy = [mk('x', 5), mk('y', 5), mk('z', 0)];
+    const r = placeTemplate(messy, 'z', 0);
+    expect(ids(r.list)).toEqual(['z', 'x', 'y']);
+    expect(r.list.map((t) => t.order)).toEqual([0, 1, 2]);
+  });
+  it('удалённые (tombstone) не участвуют', () => {
+    const r = placeTemplate([...list, { ...mk('e', 1), deleted: true }], 'a', 1);
+    expect(ids(r.list)).toEqual(['b', 'a', 'c', 'd']);
+  });
+  it('«Отменить» удаление: шаблон встаёт на прежнее место, даже если порядок перенумеровали', () => {
+    // удалили «b» (было место 1), остальные перенумерованы перетаскиванием
+    const rest = placeTemplate(list.filter((t) => t.id !== 'b'), 'd', 0).list; // d a c
+    const r = placeTemplate([...rest, mk('b', 1)], 'b', 1);
+    expect(ids(r.list)).toEqual(['d', 'b', 'a', 'c']);
+    expect(r.list.map((t) => t.order)).toEqual([0, 1, 2, 3]);
   });
 });
