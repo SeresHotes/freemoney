@@ -28,6 +28,17 @@ import { ACTION_WIDTH, fullSwipeAt, settleSwipe, swipeAxis, swipeOffset } from '
 let openRow = null; // { close } — открытая сейчас строка (одна на всё приложение)
 let swallowClickUntil = 0; // тап, закрывший чужую строку, не должен её «нажать»
 
+// Насколько может сдвинуться палец на кнопке действия, чтобы это ещё был тап.
+const ACTION_TAP_SLOP = 24; // px
+
+// После срабатывания по pointerup браузер ещё пришлёт click в ту же точку — уже
+// по тому, что там окажется (строка на новом экране после «Операции»). Гасим его.
+function swallowNextClick() {
+  const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  document.addEventListener('click', swallow, true);
+  setTimeout(() => document.removeEventListener('click', swallow, true), 600);
+}
+
 export default function SwipeRow({
   actions, full = false, className = '', rowClassName = '', rowRef, onClick, children,
 }) {
@@ -41,6 +52,9 @@ export default function SwipeRow({
   const mounted = useRef(true);
   const opts = useRef(null);
   opts.current = { actions, full };
+  // Нажатие на кнопку действия: { id, x, y, i } — пока палец на кнопке.
+  const press = useRef(null);
+  const handledAt = useRef(0); // когда кнопка сработала по pointerup (клик после — дубль)
 
   const actionsW = ACTION_WIDTH * actions.length;
 
@@ -58,8 +72,41 @@ export default function SwipeRow({
   };
 
   const run = async (action) => {
+    handledAt.current = Date.now();
+    press.current = null;
     close();
     await action.onAction();
+  };
+
+  // Кнопки действий срабатывают по pointerup сами, не дожидаясь click: на
+  // телефоне клик теряется, если палец чуть сдвинулся (браузер счёл это началом
+  // прокрутки) или строка успела закрыться. click остаётся для клавиатуры.
+  const onActionDown = (e, i) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, i };
+  };
+  const onActionUp = (e, i) => {
+    const p = press.current;
+    press.current = null;
+    if (!p || p.id !== e.pointerId || p.i !== i) return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > ACTION_TAP_SLOP) return;
+    e.preventDefault();
+    swallowNextClick();
+    run(opts.current.actions[i]);
+  };
+  const onActionClick = (i) => {
+    if (Date.now() - handledAt.current < 800) return; // уже сработала по pointerup
+    run(opts.current.actions[i]);
+  };
+
+  // Кнопка под точкой касания (строка могла ещё не доехать и накрыть её).
+  const actionAt = (x, y) => {
+    const btns = outer.current?.querySelectorAll('.swipe-row__action') || [];
+    for (let i = 0; i < btns.length; i++) {
+      const r = btns[i].getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i;
+    }
+    return -1;
   };
 
   // Пока строка открыта: касание мимо неё или прокрутка — закрыть.
@@ -71,7 +118,8 @@ export default function SwipeRow({
       close();
       if (e.target.closest?.('.swipe-row')) swallowClickUntil = Date.now() + 600;
     };
-    const scroll = () => close();
+    // Палец на кнопке действия — мелкий сдвиг прокрутки строку не закрывает.
+    const scroll = () => { if (!press.current) close(); };
     document.addEventListener('pointerdown', down, true);
     window.addEventListener('scroll', scroll, { capture: true, passive: true });
     return () => {
@@ -107,7 +155,12 @@ export default function SwipeRow({
     if (!s) return;
     if (!s.axis) {
       // Тап без сдвига: по открытой строке — только закрыть.
-      if (s.wasOpen && !cancelled) { suppressClick.current = true; close(); }
+      if (s.wasOpen && !cancelled) {
+        suppressClick.current = true;
+        const i = actionAt(s.lastX, s.lastY);
+        if (i >= 0) { swallowNextClick(); run(opts.current.actions[i]); }
+        else close();
+      }
       return;
     }
     if (s.axis !== 'x') return;
@@ -174,14 +227,14 @@ export default function SwipeRow({
     if (e.target.closest('[data-drag-handle], input, textarea, select, .swipe-row__actions')) return;
     const width = outer.current?.offsetWidth || 360;
     const s = {
-      id: e.pointerId, x0: e.clientX, y0: e.clientY, axis: null,
+      id: e.pointerId, x0: e.clientX, y0: e.clientY, lastX: e.clientX, lastY: e.clientY, axis: null,
       base: offsetRef.current, wasOpen: offsetRef.current !== 0,
       width, actionsW, fullAt: fullSwipeAt(width, actionsW),
       t: e.timeStamp || performance.now(), v: 0,
     };
     s.h = {
       move: onPointerMove,
-      up: (ev) => ev.pointerId === s.id && finish(false),
+      up: (ev) => { if (ev.pointerId !== s.id) return; s.lastX = ev.clientX; s.lastY = ev.clientY; finish(false); },
       cancel: (ev) => ev.pointerId === s.id && finish(true),
       // Страховка для iOS: пока тянем вбок, страница не прокручивается.
       touch: (ev) => ev.cancelable && ev.preventDefault(),
@@ -224,7 +277,10 @@ export default function SwipeRow({
             type="button"
             tabIndex={shown ? 0 : -1}
             className={`swipe-row__action swipe-row__action--${a.tone || 'neutral'}${fullNow && i === actions.length - 1 ? ' swipe-row__action--full' : ''}`}
-            onClick={() => run(a)}
+            onPointerDown={(e) => onActionDown(e, i)}
+            onPointerUp={(e) => onActionUp(e, i)}
+            onPointerCancel={() => { press.current = null; }}
+            onClick={() => onActionClick(i)}
           >
             {a.icon && <span className="swipe-row__action-icon" aria-hidden="true">{a.icon}</span>}
             <span className="swipe-row__action-label">{a.label}</span>

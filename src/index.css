@@ -2220,6 +2220,8 @@ code {
   transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .swipe-row__action {
+  /* Палец на кнопке не начинает прокрутку — иначе браузер отменяет нажатие. */
+  touch-action: none;
   flex: 1 1 0;
   min-width: 0;
   display: flex;
