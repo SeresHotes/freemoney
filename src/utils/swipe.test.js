@@ -52,6 +52,10 @@ describe('settleSwipe', () => {
     expect(settleSwipe({ ...o, offset: -(at - 1), full: true })).toBe('open');
     expect(settleSwipe({ ...o, offset: -300, full: false })).toBe('open');
   });
+  it('две кнопки на узком экране: порог не дальше 3/4 строки', () => {
+    expect(fullSwipeAt(328, 200)).toBeCloseTo(246);
+    expect(fullSwipeAt(358, 200)).toBeCloseTo(268.5);
+  });
   it('быстрый бросок не выполняет действие сам по себе', () => {
     expect(settleSwipe({ ...o, offset: -100, velocity: -3, full: true })).toBe('open');
   });

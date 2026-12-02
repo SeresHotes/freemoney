@@ -21,9 +21,11 @@ export function swipeAxis(dx, dy, slop = SWIPE_SLOP) {
   return ax >= ay * SWIPE_RATIO ? 'x' : 'y';
 }
 
-// С какого сдвига длинный свайп сразу выполняет крайнее правое действие.
+// С какого сдвига длинный свайп сразу выполняет крайнее правое действие:
+// заметно дальше открытых кнопок, но не дальше 3/4 строки — с двумя кнопками
+// на узком экране (360px) иначе пришлось бы тянуть почти до края.
 export function fullSwipeAt(width, actionsW) {
-  return Math.max(width * 0.55, actionsW + 72);
+  return Math.min(Math.max(width * 0.55, actionsW + 72), width * 0.75);
 }
 
 // Сдвиг строки для «сырого» положения пальца raw (= сдвиг в начале жеста + dx).
