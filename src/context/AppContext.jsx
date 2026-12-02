@@ -15,7 +15,7 @@ import {
   DEFAULT_BASE_CURRENCY, IS_CLIENT_ID_CONFIGURED,
 } from '../config';
 import { newId, todayIso, nowTime } from '../utils/format';
-import { walletBalance } from '../utils/finance';
+import { walletBalance, isDebtWallet } from '../utils/finance';
 import { assignMissingColors, pickColor } from '../utils/categoryColors';
 import { migrateIcon } from '../utils/legacyIcons';
 import { DEFAULT_ICON_STYLE, SERVICE_ICONS, ensureArt, iconStyleOf } from '../utils/emojiArt';
@@ -389,6 +389,10 @@ export function AppProvider({ children }) {
     [loadData, track, scheduleSync],
   );
 
+  // Показать плашку «text · Отменить» (~5 с, см. UndoToast); undo — что сделать по «Отменить».
+  const showUndo = useCallback((text, undo) => setUndoToast({ id: newId(), text, undo }), []);
+  const dismissUndo = useCallback((id) => setUndoToast((cur) => (!id || cur?.id === id ? null : cur)), []);
+
   // Обёртка мутаций: индикатор загрузки + планирование фоновой синхронизации.
   const mutate = useCallback(
     (fn) =>
@@ -556,6 +560,37 @@ export function AppProvider({ children }) {
     [mutate, transactions],
   );
 
+  // Вернуть удалённые операции (все ноги группы) — «Отменить» после удаления.
+  // addTransactions пишет записи заново с deleted:false и свежей меткой, так что
+  // tombstone перекрывается и при синхронизации.
+  const restoreTransactions = useCallback(
+    (txs) =>
+      mutate(async () => {
+        await backendRef.current.addTransactions(txs);
+        const ids = new Set(txs.map((t) => t.id));
+        setTransactions((prev) => [...prev.filter((t) => !ids.has(t.id)), ...txs]);
+      }),
+    [mutate],
+  );
+
+  // Удаление из списка (свайп) — сразу, без подтверждения, но с плашкой
+  // «… удалена · Отменить». Перевод/долг удаляется вместе со второй ногой.
+  const deleteTransactionWithUndo = useCallback(
+    async (id) => {
+      const tx = transactions.find((t) => t.id === id);
+      if (!tx) return;
+      const legs = tx.groupId ? transactions.filter((t) => t.groupId === tx.groupId) : [tx];
+      await deleteTransaction(id);
+      let text = 'Операция удалена';
+      if (legs.length > 1) {
+        const debt = legs.some((t) => isDebtWallet(wallets.find((w) => w.name === t.wallet)));
+        text = debt ? 'Долг удалён' : 'Перевод удалён';
+      }
+      showUndo(text, () => restoreTransactions(legs));
+    },
+    [transactions, wallets, deleteTransaction, showUndo, restoreTransactions],
+  );
+
   // --- Категории ------------------------------------------------------------
   const addCategory = useCallback(
     (cat) =>
@@ -710,9 +745,6 @@ export function AppProvider({ children }) {
     [mutate, templates],
   );
 
-  // Показать плашку «text · Отменить» (~5 с, см. UndoToast); undo — что сделать по «Отменить».
-  const showUndo = useCallback((text, undo) => setUndoToast({ id: newId(), text, undo }), []);
-  const dismissUndo = useCallback((id) => setUndoToast((cur) => (!id || cur?.id === id ? null : cur)), []);
 
   // Вернуть удалённый шаблон на прежнее место в списке (index) — «Отменить».
   const restoreTemplate = useCallback(
@@ -908,6 +940,7 @@ export function AppProvider({ children }) {
     accrueInterest,
     updateTransaction,
     deleteTransaction,
+    deleteTransactionWithUndo,
     addCategory,
     setCategoryArchived,
     updateCategory,
@@ -922,6 +955,7 @@ export function AppProvider({ children }) {
     deleteTemplate,
     placeTemplateAt,
     undoToast,
+    showUndo,
     dismissUndo,
     setBaseCurrencyPref,
     exportAll,

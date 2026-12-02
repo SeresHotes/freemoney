@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
+import SwipeRow from '../components/SwipeRow';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { templateCurrency } from '../utils/templates';
@@ -9,9 +10,9 @@ import { moveItem, useDragSort } from '../hooks/useDragSort';
 
 // Список шаблонов операций. Порядок здесь = порядок чипов на главной и в форме;
 // меняется перетаскиванием за ручку ⠿ (с клавиатуры — стрелками на ручке).
-// Тап по строке — правка шаблона.
+// Тап по строке — правка шаблона; свайп влево — «Удалить» (с плашкой «Отменить»).
 export default function Templates() {
-  const { templates, categories, wallets, placeTemplateAt } = useApp();
+  const { templates, categories, wallets, placeTemplateAt, deleteTemplate } = useApp();
   const navigate = useNavigate();
   const catOf = new Map(categories.map((c) => [c.name, c]));
   const ids = templates.map((t) => t.id);
@@ -55,7 +56,14 @@ export default function Templates() {
                   t.tags.length ? `#${t.tags.join(' #')}` : '',
                 ].filter(Boolean).join(' · ');
                 return (
-                  <li key={t.id} ref={rowRef(t.id)} className={`tpl-row${drag?.id === t.id ? ' drag-row--active' : ''}`}>
+                  <SwipeRow
+                    key={t.id}
+                    rowRef={rowRef(t.id)}
+                    rowClassName={drag?.id === t.id ? 'drag-row--active' : ''}
+                    className="tpl-row"
+                    actions={[{ label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => deleteTemplate(t.id) }]}
+                    full
+                  >
                     <button
                       {...handleProps(t.id)}
                       className="drag-handle"
@@ -73,12 +81,12 @@ export default function Templates() {
                         {t.amount ? `${t.type === 'income' ? '+' : ''}${cur ? formatAmount(t.amount, cur) : t.amount}` : 'без суммы'}
                       </span>
                     </button>
-                  </li>
+                  </SwipeRow>
                 );
               })}
             </ul>
             <p className="muted hint">
-              Порядок чипов — как в этом списке: перетащите строку за ⠿. Тап по чипу шаблона открывает форму операции уже заполненной — останется проверить и нажать
+              Порядок чипов — как в этом списке: перетащите строку за ⠿, смахните влево — удалить. Тап по чипу шаблона открывает форму операции уже заполненной — останется проверить и нажать
               «Сохранить». Удержание чипа на главной — меню шаблона.
             </p>
           </>

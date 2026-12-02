@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
+import SwipeRow from '../components/SwipeRow';
 import { DEFAULT_ICON } from '../api/defaults';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
@@ -20,7 +21,7 @@ const TYPE_OPTIONS = [
 ];
 
 export default function Transactions() {
-  const { transactions, categories, wallets, tags } = useApp();
+  const { transactions, categories, wallets, tags, deleteTransactionWithUndo } = useApp();
   const navigate = useNavigate();
   // Фильтры храним в URL, чтобы они сохранялись при переходе к операции и назад.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -132,6 +133,12 @@ export default function Transactions() {
   // Перевод/долг — одна строка на пару. Обычный перевод: «A → B» нейтрально.
   // Долг: своя иконка и подпись (дал/взял/возврат/погашение), сумма — со стороны
   // моего кошелька (ушло «−», пришло «+»).
+  // Свайп влево по строке — «Удалить»: сразу, с плашкой «Отменить»; у перевода
+  // и долга удаляются обе ноги.
+  const deleteAction = (t) => [
+    { label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => deleteTransactionWithUndo(t.id) },
+  ];
+
   const renderPairRow = (t) => {
     const pair = pairs.get(t.groupId) || {};
     const outLeg = pair.out;
@@ -173,7 +180,7 @@ export default function Transactions() {
     }
 
     return (
-      <li key={t.groupId} className="tx-item tx-item--clickable" onClick={() => navigate(to)}>
+      <SwipeRow key={t.groupId} className="tx-item tx-item--clickable" onClick={() => navigate(to)} actions={deleteAction(t)} full>
         <CategoryIcon icon={icon} className="tx-item__cat-icon" />
         <div className="tx-item__main">
           <span className="tx-item__category">{title}</span>
@@ -183,7 +190,7 @@ export default function Transactions() {
           <span className={`tx-item__amount${amountClass ? ` tx-item__amount--${amountClass}` : ''}`}>{amountText}</span>
           {t.time && <span className="tx-item__date">{t.time.slice(0, 5)}</span>}
         </div>
-      </li>
+      </SwipeRow>
     );
   };
 
@@ -202,7 +209,7 @@ export default function Transactions() {
       ? (t.rate != null ? `Проценты · ${t.rate}%` : 'Проценты')
       : adjust ? 'Корректировка' : t.category || 'Без категории';
     return (
-      <li key={t.id} className="tx-item tx-item--clickable" onClick={() => navigate(`/edit/${t.id}`)}>
+      <SwipeRow key={t.id} className="tx-item tx-item--clickable" onClick={() => navigate(`/edit/${t.id}`)} actions={deleteAction(t)} full>
         <CategoryIcon icon={icon} color={cat?.color} className="tx-item__cat-icon" />
         <div className="tx-item__main">
           <span className="tx-item__category">{title}</span>
@@ -219,7 +226,7 @@ export default function Transactions() {
           <span className={`tx-item__amount tx-item__amount--${positive ? 'income' : 'expense'}`}>{positive ? '+' : '−'}{formatAmount(Math.abs(t.amount), t.currency)}</span>
           {t.time && <span className="tx-item__date">{t.time.slice(0, 5)}</span>}
         </div>
-      </li>
+      </SwipeRow>
     );
   };
 
