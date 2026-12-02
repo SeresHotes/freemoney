@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import CategoryIcon from '../components/CategoryIcon';
 import { ICON_STYLES } from '../utils/emojiArt';
+import { moreSections } from '../utils/navTabs';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { APP_VERSION, CHANNEL, IS_DEV_CHANNEL, SPREADSHEET_TITLE } from '../config';
 import { agoLabel } from '../utils/format';
@@ -424,7 +425,7 @@ function IconStyleSection() {
 
 export default function Settings() {
   const {
-    transactions, categories, wallets, baseCurrency,
+    transactions, categories, wallets, baseCurrency, navTabs,
     setBaseCurrencyPref, exportAll, importAll, resetAllData,
   } = useApp();
 
@@ -472,14 +473,17 @@ export default function Settings() {
     <div className="page">
       <header className="page__header"><h1>Настройки</h1></header>
 
+      {/* Здесь — разделы, которых нет в нижнем меню: так любой раздел доступен. */}
       <section>
         <h2 className="section-title">Разделы</h2>
         <div className="settings-actions">
-          <button className="btn btn--block" onClick={() => navigate('/categories')}>🏷️ Категории</button>
-          <button className="btn btn--block" onClick={() => navigate('/wallets')}>👛 Кошельки</button>
-          <button className="btn btn--block" onClick={() => navigate('/tags')}>🔖 Теги</button>
-          <button className="btn btn--block" onClick={() => navigate('/templates')}>⚡ Шаблоны</button>
+          {moreSections(navTabs).map((s) => (
+            <button key={s.id} className="btn btn--block" onClick={() => navigate(s.to)}>{s.icon} {s.label}</button>
+          ))}
         </div>
+        <button className="btn btn--block" style={{ marginTop: '0.5rem' }} onClick={() => navigate('/settings/nav')}>
+          🧭 Нижнее меню
+        </button>
       </section>
 
       <section>

@@ -1109,8 +1109,16 @@ h2 {
 .kb-open .navbar {
   display: none;
 }
+/* Половины по сторонам от центральной кнопки — она всегда посередине,
+   сколько бы слотов ни выбрал пользователь (utils/navTabs.js). */
+.navbar__side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
 .navbar__item {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1125,6 +1133,15 @@ h2 {
 }
 .navbar__icon {
   font-size: 1.3rem;
+}
+/* На 360px «Статистика» в слоте шириной ~70px влезает только чуть меньшим
+   кеглем; с 390px — обычный 0.75rem. */
+.navbar__label {
+  font-size: clamp(0.66rem, 3.05vw, 0.75rem);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* «Главная» — большая круглая кнопка посередине, вписана в панель. Поднята
    так, чтобы домик был на одной высоте с иконками соседних кнопок (у них под
@@ -2051,4 +2068,130 @@ code {
 }
 .amount-input__chip {
   touch-action: manipulation;
+}
+
+/* Настройка нижнего меню (NavSettings): один список «внизу | в „Ещё“»,
+   строки перетаскиваются за ручку ⠿. */
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+.nav-list__title {
+  margin-top: 1.25rem;
+}
+.nav-divider {
+  border-top: 2px dashed var(--border);
+  margin-top: 0.35rem;
+}
+.nav-divider .section-title {
+  margin: 0.75rem 0 0.35rem;
+}
+.nav-row {
+  gap: 0.25rem;
+  min-height: 3.25rem;
+  position: relative;
+}
+.nav-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+/* Ручка: 48×52 — крупная зона касания. touch-action: none — жест на ручке
+   браузер не забирает под скролл, остальная строка скроллит как обычно. */
+.nav-row__handle {
+  flex: 0 0 auto;
+  width: 3rem;
+  align-self: stretch;
+  min-height: 3.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.nav-row__handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.nav-row--drag {
+  z-index: 2;
+  border-color: var(--accent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+.nav-row--drag .nav-row__handle {
+  color: var(--accent);
+  cursor: grabbing;
+}
+.nav-dragging,
+.nav-dragging * {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+.nav-note {
+  min-height: 1.35em;
+}
+.nav-reset {
+  margin-top: 1.25rem;
+}
+/* Мини-предпросмотр нижней панели. */
+.nav-preview {
+  display: flex;
+  align-items: center;
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.nav-preview__side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.nav-preview__item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+}
+.nav-preview__icon {
+  font-size: 1.05rem;
+}
+.nav-preview__label {
+  font-size: 0.62rem;
+  color: var(--muted);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-preview__home {
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
 }

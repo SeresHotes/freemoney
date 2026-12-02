@@ -17,6 +17,7 @@ import Debt from './pages/Debt';
 import Interest from './pages/Interest';
 import NewAdjustment from './pages/NewAdjustment';
 import Settings from './pages/Settings';
+import NavSettings from './pages/NavSettings';
 import Templates from './pages/Templates';
 import TemplateEdit from './pages/TemplateEdit';
 import { LoadingScreen } from './pages/Gate';
@@ -87,6 +88,7 @@ function Shell() {
             }
           />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/nav" element={<NavSettings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

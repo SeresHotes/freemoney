@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalance, isDebtWallet } from '../utils/finance';
 import { useNetWorth } from '../hooks/useNetWorth';
+import SectionHeader from '../components/SectionHeader';
 
 export default function Wallets() {
   const { wallets, transactions, baseCurrency } = useApp();
@@ -16,7 +17,7 @@ export default function Wallets() {
 
   return (
     <div className="page">
-      <header className="page__header"><h1>Кошельки</h1></header>
+      <SectionHeader id="wallets" title="Кошельки" />
 
       <section className={`balance-card wallets-total ${netWorth < 0 ? 'balance-card--negative' : 'balance-card--positive'}`}>
         <div className="muted">Всего на всех кошельках</div>

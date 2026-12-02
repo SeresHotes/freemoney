@@ -16,6 +16,7 @@ import CategoryDonut from '../components/CategoryDonut';
 import { buildCategorySeries, categoryColor } from '../utils/chartColors';
 import { DEFAULT_ICON } from '../api/defaults';
 import CategoryIcon from '../components/CategoryIcon';
+import SectionHeader from '../components/SectionHeader';
 
 export default function Stats() {
   const { transactions, categories, wallets, tags, baseCurrency } = useApp();
@@ -149,7 +150,7 @@ export default function Stats() {
 
   return (
     <div className="page">
-      <header className="page__header"><h1>Статистика</h1></header>
+      <SectionHeader id="stats" title="Статистика" />
 
       <div className="filters">
         <div className="seg">
