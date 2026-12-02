@@ -4,7 +4,8 @@ import BackButton from '../components/BackButton';
 import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
-import { walletBalance, isZeroBalance } from '../utils/finance';
+import { walletBalance } from '../utils/finance';
+import { confirmArchiveWallet } from '../utils/walletArchive';
 
 export default function WalletEdit() {
   const { name: nameParam } = useParams();
@@ -67,13 +68,7 @@ export default function WalletEdit() {
   // Если на счёте остались деньги — предупреждаем, чтобы их можно было сначала
   // перевести или обнулить корректировкой.
   const toggleArchive = async () => {
-    if (!current.archived && !isZeroBalance(currentBalance)) {
-      const ok = window.confirm(
-        `На счёте осталось ${formatAmount(currentBalance, current.currency)} — в архиве он не будет учитываться в итогах.\n\n`
-        + 'Можно сначала перевести деньги на другой кошелёк или указать реальный баланс 0. Всё равно архивировать?',
-      );
-      if (!ok) return;
-    }
+    if (!current.archived && !confirmArchiveWallet(current, currentBalance)) return;
     setBusy(true);
     try {
       await setWalletArchived(current, !current.archived);

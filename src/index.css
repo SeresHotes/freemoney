@@ -2185,3 +2185,95 @@ code {
   justify-content: center;
   font-size: 1.1rem;
 }
+
+/* --- Свайп по строке (SwipeRow) ------------------------------------------- */
+/* Внешний <li> обрезает кнопки по скруглению; строка (__content) несёт свои
+   фон и рамку и уезжает влево, открывая кнопки справа. touch-action: pan-y —
+   вертикальную прокрутку браузер забирает себе, горизонталь отдаёт свайпу. */
+.swipe-row {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  list-style: none;
+}
+.swipe-row__content {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.swipe-row--dragging .swipe-row__content,
+.swipe-row--dragging .swipe-row__actions {
+  transition: none;
+}
+.swipe-row__actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.swipe-row__action {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0 0.5rem;
+  border: none;
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: padding 0.15s ease;
+}
+.swipe-row__action:active {
+  filter: brightness(0.9);
+}
+.swipe-row__action-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.swipe-row__action--danger { background: #dc2626; }
+.swipe-row__action--neutral { background: #64748b; }
+.swipe-row__action--accent { background: #2563eb; }
+/* Длинный свайп дотянут до порога: кнопка заняла всю ширину, подпись едет за
+   краем строки — отпустите, и действие выполнится. */
+.swipe-row--full .swipe-row__action {
+  flex: 0 0 0;
+  padding: 0;
+  overflow: hidden;
+}
+.swipe-row--full .swipe-row__action--full {
+  flex: 1 1 auto;
+  align-items: flex-start;
+  padding: 0 1.25rem;
+}
+.swiping,
+.swiping * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Архивная строка полупрозрачна, но фон остаётся плотным — иначе сквозь неё
+   при свайпе видна цветная кнопка. */
+.swipe-row__content.cat-item--archived {
+  opacity: 1;
+}
+.swipe-row__content.cat-item--archived > * {
+  opacity: 0.6;
+}
+/* Шаблоны: рамку перетаскиваемой строки рисует сама строка. */
+.swipe-row.drag-row--active {
+  border-color: transparent;
+}
+.swipe-row.drag-row--active > .tpl-row {
+  border-color: var(--accent);
+}

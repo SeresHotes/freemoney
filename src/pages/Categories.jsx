@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
+import SwipeRow from '../components/SwipeRow';
 import { useApp } from '../context/AppContext';
 
 const KIND_LABELS = { expense: 'Расход', income: 'Доход', both: 'Оба' };
 
 export default function Categories() {
-  const { categories } = useApp();
+  const { categories, setCategoryArchived, showUndo } = useApp();
   const navigate = useNavigate();
   const [showArchived, setShowArchived] = useState(false);
 
@@ -18,6 +19,12 @@ export default function Categories() {
     }),
     [categories],
   );
+
+  // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить».
+  const setArchived = async (c, archived) => {
+    await setCategoryArchived(c.id, archived);
+    showUndo(`Категория «${c.name}» ${archived ? 'в архиве' : 'восстановлена'}`, () => setCategoryArchived(c.id, !archived));
+  };
 
   return (
     <div className="page">
@@ -31,7 +38,13 @@ export default function Categories() {
         <h2 className="section-title">Активные ({active.length})</h2>
         <ul className="cat-list">
           {active.map((c) => (
-            <li key={c.id} className="cat-item cat-item--clickable" onClick={() => navigate(`/transactions?category=${encodeURIComponent(c.name)}`)}>
+            <SwipeRow
+              key={c.id}
+              className="cat-item cat-item--clickable"
+              onClick={() => navigate(`/transactions?category=${encodeURIComponent(c.name)}`)}
+              actions={[{ label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => setArchived(c, true) }]}
+              full
+            >
               <div className="cat-item__main">
                 <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
                 <span className="cat-item__name">{c.name}</span>
@@ -44,10 +57,10 @@ export default function Categories() {
               >
                 ✏️
               </button>
-            </li>
+            </SwipeRow>
           ))}
         </ul>
-        <p className="muted hint">Нажмите на категорию, чтобы посмотреть её операции.</p>
+        <p className="muted hint">Нажмите на категорию, чтобы посмотреть её операции; смахните влево — убрать в архив.</p>
       </section>
 
       {archived.length > 0 && (
@@ -58,13 +71,19 @@ export default function Categories() {
           {showArchived && (
             <ul className="cat-list cat-list--archived">
               {archived.map((c) => (
-                <li key={c.id} className="cat-item cat-item--archived cat-item--clickable" onClick={() => navigate(`/categories/${c.id}/edit`)}>
+                <SwipeRow
+                  key={c.id}
+                  className="cat-item cat-item--archived cat-item--clickable"
+                  onClick={() => navigate(`/categories/${c.id}/edit`)}
+                  actions={[{ label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => setArchived(c, false) }]}
+                  full
+                >
                   <div className="cat-item__main">
                     <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
                     <span className="cat-item__name">{c.name}</span>
                     <span className={`kind-badge kind-badge--${c.kind}`}>{KIND_LABELS[c.kind]}</span>
                   </div>
-                </li>
+                </SwipeRow>
               ))}
             </ul>
           )}

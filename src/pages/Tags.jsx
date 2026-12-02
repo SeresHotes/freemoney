@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
+import SwipeRow from '../components/SwipeRow';
 import { useApp } from '../context/AppContext';
 
 export default function Tags() {
-  const { tags, addTag, setTagArchived, renameTag } = useApp();
+  const { tags, addTag, setTagArchived, renameTag, showUndo } = useApp();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,23 +43,18 @@ export default function Tags() {
     }
   };
 
-  const archive = async (tag) => {
+  // Архив и восстановление (кнопкой или свайпом) — с плашкой «Отменить».
+  const setArchived = async (tag, value) => {
     setBusy(true);
     try {
-      await setTagArchived(tag, true);
+      await setTagArchived(tag, value);
+      showUndo(`Тег «${tag}» ${value ? 'в архиве' : 'восстановлен'}`, () => setTagArchived(tag, !value));
     } finally {
       setBusy(false);
     }
   };
-
-  const restore = async (tag) => {
-    setBusy(true);
-    try {
-      await setTagArchived(tag, false);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const archive = (tag) => setArchived(tag, true);
+  const restore = (tag) => setArchived(tag, false);
 
   const startEdit = (tag) => { setEditing(tag); setEditValue(tag); setEditError(null); };
   const cancelEdit = () => { setEditing(null); setEditValue(''); setEditError(null); };
@@ -115,18 +111,24 @@ export default function Tags() {
                   <button className="link-btn cat-item__action" disabled={busy} onClick={cancelEdit} title="Отмена">✕</button>
                 </li>
               ) : (
-                <li key={t} className="cat-item cat-item--clickable" onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}>
+                <SwipeRow
+                  key={t}
+                  className="cat-item cat-item--clickable"
+                  onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}
+                  actions={[{ label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(t) }]}
+                  full
+                >
                   <span className="cat-item__name">{t}</span>
                   <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); startEdit(t); }} title="Переименовать">✏️</button>
                   <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); archive(t); }} title="В архив" aria-label="В архив">🗄️</button>
-                </li>
+                </SwipeRow>
               )
             ))}
           </ul>
         )}
         {editError && <p className="form-error">{editError}</p>}
         <p className="muted hint">
-          Переименование меняет тег во всех операциях. Архивация (🗄️) убирает тег из подсказок при создании операции — уже проставленные теги в операциях остаются, а сам тег можно вернуть из архива.
+          Переименование меняет тег во всех операциях. Архивация (🗄️ или свайп влево) убирает тег из подсказок при создании операции — уже проставленные теги в операциях остаются, а сам тег можно вернуть из архива.
         </p>
       </section>
 
@@ -138,10 +140,16 @@ export default function Tags() {
           {showArchived && (
             <ul className="cat-list cat-list--archived">
               {archived.map(({ name: t }) => (
-                <li key={t} className="cat-item cat-item--archived cat-item--clickable" onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}>
+                <SwipeRow
+                  key={t}
+                  className="cat-item cat-item--archived cat-item--clickable"
+                  onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}
+                  actions={[{ label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(t) }]}
+                  full
+                >
                   <span className="cat-item__name">{t}</span>
                   <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); restore(t); }} title="Восстановить из архива" aria-label="Восстановить из архива">↩️</button>
-                </li>
+                </SwipeRow>
               ))}
             </ul>
           )}
