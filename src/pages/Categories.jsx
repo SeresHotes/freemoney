@@ -26,6 +26,13 @@ export default function Categories() {
     showUndo(`Категория «${c.name}» ${archived ? 'в архиве' : 'восстановлена'}`, () => setCategoryArchived(c.id, !archived));
   };
 
+  const edit = (c) => navigate(`/categories/${c.id}/edit`);
+  // «📊 Операции» — список операций с фильтром по категории.
+  const opsAction = (c) => ({
+    label: 'Операции', icon: '📊', tone: 'info',
+    onAction: () => navigate(`/transactions?category=${encodeURIComponent(c.name)}`),
+  });
+
   return (
     <div className="page">
       <SectionHeader id="categories" title="Категории" />
@@ -41,8 +48,8 @@ export default function Categories() {
             <SwipeRow
               key={c.id}
               className="cat-item cat-item--clickable"
-              onClick={() => navigate(`/transactions?category=${encodeURIComponent(c.name)}`)}
-              actions={[{ label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => setArchived(c, true) }]}
+              onClick={() => edit(c)}
+              actions={[opsAction(c), { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => setArchived(c, true) }]}
               full
             >
               <div className="cat-item__main">
@@ -50,17 +57,10 @@ export default function Categories() {
                 <span className="cat-item__name">{c.name}</span>
                 <span className={`kind-badge kind-badge--${c.kind}`}>{KIND_LABELS[c.kind]}</span>
               </div>
-              <button
-                className="link-btn cat-item__action"
-                onClick={(e) => { e.stopPropagation(); navigate(`/categories/${c.id}/edit`); }}
-                title="Редактировать"
-              >
-                ✏️
-              </button>
             </SwipeRow>
           ))}
         </ul>
-        <p className="muted hint">Нажмите на категорию, чтобы посмотреть её операции; смахните влево — убрать в архив.</p>
+        <p className="muted hint">Нажмите на категорию, чтобы изменить её; смахните влево — «Операции» (список операций по категории) и «В архив».</p>
       </section>
 
       {archived.length > 0 && (
@@ -74,8 +74,8 @@ export default function Categories() {
                 <SwipeRow
                   key={c.id}
                   className="cat-item cat-item--archived cat-item--clickable"
-                  onClick={() => navigate(`/categories/${c.id}/edit`)}
-                  actions={[{ label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => setArchived(c, false) }]}
+                  onClick={() => edit(c)}
+                  actions={[opsAction(c), { label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => setArchived(c, false) }]}
                   full
                 >
                   <div className="cat-item__main">

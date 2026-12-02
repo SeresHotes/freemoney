@@ -2247,9 +2247,15 @@ code {
   font-size: 1.15rem;
   line-height: 1;
 }
+.swipe-row__action-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .swipe-row__action--danger { background: #dc2626; }
 .swipe-row__action--neutral { background: #64748b; }
 .swipe-row__action--accent { background: #2563eb; }
+.swipe-row__action--info { background: #0d9488; }
 /* Длинный свайп дотянут до порога: кнопка заняла всю ширину, подпись едет за
    краем строки — отпустите, и действие выполнится. */
 .swipe-row--full .swipe-row__action {

@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ACTION_WIDTH, fullSwipeAt, settleSwipe, swipeAxis, swipeOffset } from '../utils/swipe';
 
 // Строка списка со свайпом влево: строка уезжает и открывает справа кнопки
-// действий (удалить / в архив / восстановить). Pointer events — палец, мышь, перо.
+// действий (операции / в архив / восстановить / удалить). Pointer events — палец,
+// мышь, перо.
 //
-//   actions   — [{ label, icon?, tone: 'danger' | 'neutral' | 'accent', onAction }];
-//   full      — длинный свайп до конца сразу выполняет первое действие (как в iOS).
-//               Только для обратимых действий (есть «Отменить» или подтверждение);
+//   actions   — [{ label, icon?, tone: 'danger' | 'neutral' | 'accent' | 'info', onAction }],
+//               слева направо; кнопок одна или две (на 360px больше не влезет);
+//   full      — длинный свайп до конца сразу выполняет КРАЙНЮЮ ПРАВУЮ кнопку
+//               (как в iOS). Только для обратимых действий (есть «Отменить» или
+//               подтверждение); навигацию («Операции») ставьте левее — её длинный
+//               свайп не вызывает;
 //   className — классы самой строки (tx-item, cat-item …): фон и рамка — на ней;
 //   rowClassName, rowRef — для внешнего <li> (useDragSort двигает именно его);
 //   onClick   — тап по строке (как раньше: переход/редактирование).
@@ -118,7 +122,7 @@ export default function SwipeRow({
       // или строка осталась в списке — возвращаем на место.
       move(-s.width);
       setTimeout(async () => {
-        try { await acts[0].onAction(); } finally {
+        try { await acts[acts.length - 1].onAction(); } finally {
           if (mounted.current) close();
         }
       }, 180);
@@ -209,6 +213,8 @@ export default function SwipeRow({
     >
       <div
         className="swipe-row__actions"
+        role="group"
+        aria-label="Действия"
         style={{ width: `calc(${Math.max(actionsW, -offset)}px + var(--radius))`, visibility: shown ? 'visible' : 'hidden' }}
         aria-hidden={!shown}
       >
@@ -217,11 +223,11 @@ export default function SwipeRow({
             key={a.label}
             type="button"
             tabIndex={shown ? 0 : -1}
-            className={`swipe-row__action swipe-row__action--${a.tone || 'neutral'}${fullNow && i === 0 ? ' swipe-row__action--full' : ''}`}
+            className={`swipe-row__action swipe-row__action--${a.tone || 'neutral'}${fullNow && i === actions.length - 1 ? ' swipe-row__action--full' : ''}`}
             onClick={() => run(a)}
           >
             {a.icon && <span className="swipe-row__action-icon" aria-hidden="true">{a.icon}</span>}
-            <span>{a.label}</span>
+            <span className="swipe-row__action-label">{a.label}</span>
           </button>
         ))}
       </div>

@@ -21,7 +21,7 @@ export function swipeAxis(dx, dy, slop = SWIPE_SLOP) {
   return ax >= ay * SWIPE_RATIO ? 'x' : 'y';
 }
 
-// С какого сдвига длинный свайп выполняет первое действие сразу.
+// С какого сдвига длинный свайп сразу выполняет крайнее правое действие.
 export function fullSwipeAt(width, actionsW) {
   return Math.max(width * 0.55, actionsW + 72);
 }
@@ -37,7 +37,7 @@ export function swipeOffset(raw, { actionsW, width, full }) {
   return -(actionsW + (m - actionsW) * 0.25);
 }
 
-// Чем закончился жест: 'full' — выполнить первое действие, 'open' — оставить
+// Чем закончился жест: 'full' — выполнить крайнее правое действие, 'open' — оставить
 // кнопки открытыми, 'closed' — закрыть. velocity — px/мс, < 0 — движение влево.
 // Длинный свайп срабатывает только по положению (дотянули до порога), не по
 // скорости броска — чтобы случайный резкий жест ничего не выполнял.

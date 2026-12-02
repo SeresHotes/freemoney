@@ -80,6 +80,40 @@ export default function Tags() {
     else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
   };
 
+  // Строка тега: тап — переименование прямо в строке; свайп влево —
+  // «📊 Операции» (список операций с этим тегом) и «В архив» / «Восстановить».
+  const row = (t, isArchived) => (
+    editing === t ? (
+      <li key={t} className="cat-item">
+        <input
+          className="field__input cat-item__edit"
+          type="text"
+          autoFocus
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onKeyDown={editKeyDown}
+        />
+        <button className="link-btn cat-item__action" disabled={busy} onClick={saveEdit} title="Сохранить">✓</button>
+        <button className="link-btn cat-item__action" disabled={busy} onClick={cancelEdit} title="Отмена">✕</button>
+      </li>
+    ) : (
+      <SwipeRow
+        key={t}
+        className={`cat-item${isArchived ? ' cat-item--archived' : ''} cat-item--clickable`}
+        onClick={() => startEdit(t)}
+        actions={[
+          { label: 'Операции', icon: '📊', tone: 'info', onAction: () => navigate(`/transactions?tag=${encodeURIComponent(t)}`) },
+          isArchived
+            ? { label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(t) }
+            : { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(t) },
+        ]}
+        full
+      >
+        <span className="cat-item__name">{t}</span>
+      </SwipeRow>
+    )
+  );
+
   return (
     <div className="page">
       <SectionHeader id="tags" title="Теги" />
@@ -96,39 +130,12 @@ export default function Tags() {
           <p className="muted empty">Тегов пока нет. Создайте их здесь, а затем проставляйте в операциях.</p>
         ) : (
           <ul className="cat-list">
-            {active.map(({ name: t }) => (
-              editing === t ? (
-                <li key={t} className="cat-item">
-                  <input
-                    className="field__input cat-item__edit"
-                    type="text"
-                    autoFocus
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={editKeyDown}
-                  />
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={saveEdit} title="Сохранить">✓</button>
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={cancelEdit} title="Отмена">✕</button>
-                </li>
-              ) : (
-                <SwipeRow
-                  key={t}
-                  className="cat-item cat-item--clickable"
-                  onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}
-                  actions={[{ label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(t) }]}
-                  full
-                >
-                  <span className="cat-item__name">{t}</span>
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); startEdit(t); }} title="Переименовать">✏️</button>
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); archive(t); }} title="В архив" aria-label="В архив">🗄️</button>
-                </SwipeRow>
-              )
-            ))}
+            {active.map(({ name: t }) => row(t, false))}
           </ul>
         )}
-        {editError && <p className="form-error">{editError}</p>}
+        {editError && active.some((a) => a.name === editing) && <p className="form-error">{editError}</p>}
         <p className="muted hint">
-          Переименование меняет тег во всех операциях. Архивация (🗄️ или свайп влево) убирает тег из подсказок при создании операции — уже проставленные теги в операциях остаются, а сам тег можно вернуть из архива.
+          Нажмите на тег, чтобы переименовать его — имя поменяется во всех операциях. Смахните влево — «Операции» (список операций с тегом) и «В архив»: архивный тег не предлагается при создании операции, но в операциях остаётся, и его можно вернуть из архива.
         </p>
       </section>
 
@@ -139,20 +146,10 @@ export default function Tags() {
           </button>
           {showArchived && (
             <ul className="cat-list cat-list--archived">
-              {archived.map(({ name: t }) => (
-                <SwipeRow
-                  key={t}
-                  className="cat-item cat-item--archived cat-item--clickable"
-                  onClick={() => navigate(`/transactions?tag=${encodeURIComponent(t)}`)}
-                  actions={[{ label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(t) }]}
-                  full
-                >
-                  <span className="cat-item__name">{t}</span>
-                  <button className="link-btn cat-item__action" disabled={busy} onClick={(e) => { e.stopPropagation(); restore(t); }} title="Восстановить из архива" aria-label="Восстановить из архива">↩️</button>
-                </SwipeRow>
-              ))}
+              {archived.map(({ name: t }) => row(t, true))}
             </ul>
           )}
+          {showArchived && editError && archived.some((a) => a.name === editing) && <p className="form-error">{editError}</p>}
         </section>
       )}
     </div>

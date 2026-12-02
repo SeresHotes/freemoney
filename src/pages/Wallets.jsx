@@ -29,6 +29,14 @@ export default function Wallets() {
     showUndo(`Кошелёк «${w.name}» восстановлен`, () => setWalletArchived(w, true));
   };
 
+  const edit = (w) => navigate(`/wallets/${encodeURIComponent(w.name)}/edit`);
+  // «📊 Операции» — список операций с фильтром по кошельку (длинный свайп его
+  // не вызывает: он выполняет крайнюю правую кнопку).
+  const opsAction = (w) => ({
+    label: 'Операции', icon: '📊', tone: 'info',
+    onAction: () => navigate(`/transactions?wallet=${encodeURIComponent(w.name)}`),
+  });
+
   return (
     <div className="page">
       <SectionHeader id="wallets" title="Кошельки" />
@@ -50,8 +58,8 @@ export default function Wallets() {
             <SwipeRow
               key={w.name}
               className="cat-item cat-item--clickable"
-              onClick={() => navigate(`/transactions?wallet=${encodeURIComponent(w.name)}`)}
-              actions={[{ label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(w) }]}
+              onClick={() => edit(w)}
+              actions={[opsAction(w), { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(w) }]}
               full
             >
               <div className="cat-item__main">
@@ -61,12 +69,11 @@ export default function Wallets() {
               </div>
               <div className="cat-item__right">
                 <span className="wallet-balance">{formatAmount(walletBalance(transactions, w.name), w.currency)}</span>
-                <button className="link-btn cat-item__action" onClick={(e) => { e.stopPropagation(); navigate(`/wallets/${encodeURIComponent(w.name)}/edit`); }} title="Редактировать">✏️</button>
               </div>
             </SwipeRow>
           ))}
         </ul>
-        <p className="muted hint">Нажмите на кошелёк, чтобы посмотреть его операции; смахните влево — убрать в архив.</p>
+        <p className="muted hint">Нажмите на кошелёк, чтобы изменить его; смахните влево — «Операции» (список операций по кошельку) и «В архив».</p>
       </section>
 
       {archived.length > 0 && (
@@ -86,8 +93,8 @@ export default function Wallets() {
                 <SwipeRow
                   key={w.name}
                   className="cat-item cat-item--archived cat-item--clickable"
-                  onClick={() => navigate(`/wallets/${encodeURIComponent(w.name)}/edit`)}
-                  actions={[{ label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(w) }]}
+                  onClick={() => edit(w)}
+                  actions={[opsAction(w), { label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(w) }]}
                   full
                 >
                   <div className="cat-item__main">
