@@ -87,10 +87,13 @@ export default function SwipeRow({
     document.body.classList.remove('swiping');
   };
 
-  useEffect(() => () => {
-    mounted.current = false;
-    unlisten();
-    if (openRow === me.current) openRow = null;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      unlisten();
+      if (openRow === me.current) openRow = null;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = (cancelled) => {
@@ -206,7 +209,7 @@ export default function SwipeRow({
     >
       <div
         className="swipe-row__actions"
-        style={{ width: Math.max(actionsW, -offset), visibility: shown ? 'visible' : 'hidden' }}
+        style={{ width: `calc(${Math.max(actionsW, -offset)}px + var(--radius))`, visibility: shown ? 'visible' : 'hidden' }}
         aria-hidden={!shown}
       >
         {actions.map((a, i) => (

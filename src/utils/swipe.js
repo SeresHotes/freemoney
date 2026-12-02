@@ -8,7 +8,7 @@ export const SWIPE_SLOP = 10;
 // иначе это прокрутка списка (палец редко идёт строго по вертикали).
 export const SWIPE_RATIO = 1.5;
 // Ширина одной кнопки действия.
-export const ACTION_WIDTH = 88;
+export const ACTION_WIDTH = 100;
 // Скорость «броска» (px/мс), при которой строка открывается/закрывается
 // независимо от того, на сколько её успели сдвинуть.
 export const FLING_SPEED = 0.35;
