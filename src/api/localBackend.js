@@ -9,7 +9,7 @@
 import { DEFAULT_CATEGORIES, DEFAULT_ICON } from './defaults';
 import { DEFAULT_BASE_CURRENCY } from '../config';
 import { newId, nowStamp } from '../utils/format';
-import { normalizeTx, normalizeArchivable } from '../utils/model';
+import { normalizeTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
 import { hydrateExtra } from './store';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
@@ -183,28 +183,78 @@ export async function requestPersistentStorage() {
   return false;
 }
 
-export async function isLocalStoreReady() {
-  if (!('indexedDB' in window)) return false;
-  const db = await openDb();
-  const count = await reqToPromise(store(db, STORE_CAT, 'readonly').count());
-  db.close();
-  return count > 0;
-}
-
+// Засеять дефолты (категории, кошелёк «Основной», базовую валюту), если стор
+// категорий пуст. ИДЕМПОТЕНТНО и безопасно при параллельных вызовах: проверка
+// «пусто?» и запись идут в ОДНОЙ readwrite-транзакции, а IndexedDB сериализует
+// readwrite-транзакции с пересекающимися сторами — и внутри вкладки, и между
+// вкладками. Раньше проверка (isLocalStoreReady) и посев были раздельными
+// шагами: две инициализации подряд (StrictMode в dev вызывает эффект дважды;
+// в проде — две вкладки, открытые разом на чистом профиле) обе видели пустой
+// стор и засевали категории дважды — у категорий ключ id, он случайный, и
+// повторная запись не перезаписывала первую, а добавляла копии.
+// Возвращает true, если посев был.
 export async function initLocalStore() {
   const db = await openDb();
-  DEFAULT_CATEGORIES.forEach((c, index) =>
-    putStamped(db, STORE_CAT, { id: newId(), ...c, archived: false, order: index }),
-  );
-  await putStamped(db, STORE_WALLET, {
-    name: 'Основной',
-    currency: DEFAULT_BASE_CURRENCY,
-    archived: false,
-    order: 0,
-    kind: 'cash',
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE_CAT, STORE_WALLET, STORE_SETTINGS], 'readwrite');
+      let seeded = false;
+      const cats = tx.objectStore(STORE_CAT);
+      const countReq = cats.count();
+      countReq.onsuccess = () => {
+        if (countReq.result > 0) return; // уже засеяно (или есть свои данные)
+        seeded = true;
+        const stamp = nowStamp();
+        DEFAULT_CATEGORIES.forEach((c, index) =>
+          cats.put({ id: newId(), ...c, archived: false, order: index, updatedAt: stamp }),
+        );
+        // Кошелёк и валюту — только если их нет (не затираем существующие).
+        const wallets = tx.objectStore(STORE_WALLET);
+        const wCount = wallets.count();
+        wCount.onsuccess = () => {
+          if (wCount.result === 0) {
+            wallets.put({
+              name: 'Основной', currency: DEFAULT_BASE_CURRENCY, archived: false, order: 0,
+              kind: 'cash', updatedAt: stamp,
+            });
+          }
+        };
+        const settings = tx.objectStore(STORE_SETTINGS);
+        const base = settings.get('baseCurrency');
+        base.onsuccess = () => {
+          if (!base.result) settings.put({ key: 'baseCurrency', value: DEFAULT_BASE_CURRENCY, updatedAt: stamp });
+        };
+      };
+      tx.oncomplete = () => resolve(seeded);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// Убрать точные копии категорий, оставшиеся от задвоенного посева (см.
+// initLocalStore и duplicateCategoryIds). Копии помечаются tombstone со свежей
+// меткой — удаление уезжает в таблицу при синхронизации. Возвращает число
+// убранных записей.
+async function removeDuplicateCategories(db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_CAT, 'readwrite');
+    const s = tx.objectStore(STORE_CAT);
+    let removed = 0;
+    const all = s.getAll();
+    all.onsuccess = () => {
+      const drop = new Set(duplicateCategoryIds(all.result, DEFAULT_ICON));
+      const stamp = nowStamp();
+      for (const c of all.result) {
+        if (drop.has(c.id)) { s.put({ ...c, deleted: true, updatedAt: stamp }); removed += 1; }
+      }
+    };
+    tx.oncomplete = () => resolve(removed);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
-  await putStamped(db, STORE_SETTINGS, { key: 'baseCurrency', value: DEFAULT_BASE_CURRENCY });
-  db.close();
 }
 
 // --- Служебные данные синхронизации (_meta) ---------------------------------
@@ -404,6 +454,8 @@ export function createLocalBackend() {
           if (next !== r) await reqToPromise(s.put(next));
         }
       }
+      // Чистка задвоенных дефолтных категорий (баг двойного посева).
+      await removeDuplicateCategories(db);
       db.close();
     },
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeType, signedAmount, normalizeTx, isArchived, normalizeArchivable } from './model';
+import { normalizeType, signedAmount, normalizeTx, isArchived, normalizeArchivable, duplicateCategoryIds } from './model';
 
 describe('normalizeType', () => {
   it('срезает суффикс направления', () => {
@@ -72,5 +72,36 @@ describe('archived', () => {
     expect(w.status).toBeUndefined();
     expect(w.name).toBe('W');
     expect(w.kind).toBe('cash');
+  });
+});
+
+describe('duplicateCategoryIds', () => {
+  const cat = (id, extra = {}) => ({ id, name: 'Продукты', kind: 'expense', icon: '🛒', archived: false, ...extra });
+
+  it('точные копии: убирает всё, кроме записи с наименьшим id', () => {
+    expect(duplicateCategoryIds([cat('b'), cat('a'), cat('c')]).sort()).toEqual(['b', 'c']);
+  });
+  it('цвет, порядок, регистр и пробелы в имени не мешают признать копию', () => {
+    expect(duplicateCategoryIds([
+      cat('a', { color: '#111111', order: 1 }), cat('b', { name: ' продукты ', color: '#222222', order: 5 }),
+    ])).toEqual(['b']);
+  });
+  it('отличающиеся иконка, тип или архив — не копии', () => {
+    expect(duplicateCategoryIds([cat('a'), cat('b', { icon: '🍎' })])).toEqual([]);
+    expect(duplicateCategoryIds([cat('a'), cat('b', { kind: 'both' })])).toEqual([]);
+    expect(duplicateCategoryIds([cat('a'), cat('b', { archived: true })])).toEqual([]);
+  });
+  it('tombstone-ы не считаются и не трогаются', () => {
+    expect(duplicateCategoryIds([cat('a', { deleted: true }), cat('b')])).toEqual([]);
+  });
+  it('старый строковый status приравнивается к archived', () => {
+    expect(duplicateCategoryIds([cat('a', { archived: undefined, status: 'active' }), cat('b')])).toEqual(['b']);
+  });
+  it('пустая иконка = иконка по умолчанию', () => {
+    expect(duplicateCategoryIds([cat('a', { icon: '' }), cat('b', { icon: '🏷️' })], '🏷️')).toEqual(['b']);
+  });
+  it('выбор выжившего не зависит от порядка (одинаково на всех устройствах)', () => {
+    const list = [cat('x2'), cat('x1'), cat('x3')];
+    expect(duplicateCategoryIds(list).sort()).toEqual(duplicateCategoryIds([...list].reverse()).sort());
   });
 });

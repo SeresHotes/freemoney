@@ -43,3 +43,36 @@ export function normalizeArchivable(rec) {
   const { status, ...rest } = rec;
   return { ...rest, archived: isArchived(rec) };
 }
+
+// Точные копии категорий — следы задвоенного посева дефолтов (две параллельные
+// инициализации пустого стора). Возвращает id копий, которые нужно убрать
+// (tombstone), оставив по одной записи на группу.
+//
+// Копия = живая категория с тем же именем (без учёта регистра/пробелов), типом,
+// иконкой и признаком архива. Цвет и порядок НЕ сравниваем: цвет каждой копии
+// раздавался случайно при загрузке. Если копии чем-то отличаются (иконку или тип
+// поправили у одной из них) — это уже не очевидный дубль, не трогаем.
+//
+// Операции и шаблоны ссылаются на категорию по ИМЕНИ, а оно у копий общее:
+// удаление копии ни одну операцию не отвязывает. Выживает запись с наименьшим id —
+// выбор детерминированный, поэтому разные устройства с одними и теми же дублями
+// (через синхронизацию) оставляют одну и ту же запись, а не гасят друг другу разные.
+export function duplicateCategoryIds(categories, defaultIcon = '') {
+  const groups = new Map();
+  for (const raw of categories || []) {
+    if (!raw || raw.deleted || !raw.id) continue;
+    const c = normalizeArchivable(raw);
+    const key = JSON.stringify([
+      (c.name || '').trim().toLowerCase(), c.kind || '', c.icon || defaultIcon, c.archived,
+    ]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c.id);
+  }
+  const drop = [];
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    const keep = ids.reduce((a, b) => (String(b) < String(a) ? b : a));
+    for (const id of ids) if (id !== keep) drop.push(id);
+  }
+  return drop;
+}

@@ -4,7 +4,7 @@ import { AuthError } from '../api/sheets';
 import { initSpreadsheet, findExistingSpreadsheets } from '../api/store';
 import { syncNow } from '../api/sync';
 import {
-  createLocalBackend, isLocalStoreReady, initLocalStore, requestPersistentStorage,
+  createLocalBackend, initLocalStore, requestPersistentStorage,
   prepareWalletKeyMigration, hasPreSyncBackup, restorePreSyncBackup,
 } from '../api/localBackend';
 import { createDeviceBackend, isDeviceStoreReady, initDeviceStore } from '../api/deviceBackend';
@@ -187,7 +187,9 @@ export function AppProvider({ children }) {
   const activateLocal = useCallback(async () => {
     // Разовая подготовка миграции кошельков на ключ-имя (до открытия БД v4).
     await prepareWalletKeyMigration();
-    if (!(await isLocalStoreReady())) await initLocalStore();
+    // Посев дефолтов идемпотентен (проверка и запись — одна транзакция IndexedDB):
+    // повторный/параллельный вызов (StrictMode, вторая вкладка) ничего не задвоит.
+    await initLocalStore();
     const backend = createLocalBackend();
     await backend.ensureSchema();
     await loadData(backend);
