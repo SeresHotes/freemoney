@@ -14,11 +14,10 @@ describe('categoryInsight', () => {
     tx('2026-11-07', -9999, 'Жильё'), tx('2026-11-08', 9999, 'Кафе', 'income'),
   ];
 
-  it('месяц: сумма с возвратом, крупнейшие, среднее — только по месяцам с данными', () => {
+  it('месяц: сумма с возвратом, операции от крупных к мелким, среднее — только по месяцам с данными', () => {
     const r = run(list);
     expect(r.total).toBe(1500);
-    expect(r.count).toBe(5);
-    expect(r.top.map((o) => o.value)).toEqual([900, 500, 70]);
+    expect(r.ops.map((o) => o.value)).toEqual([900, 500, 70, 50, -20]);
     expect(r.bars.map((b) => b.key)).toEqual(['2026-09', '2026-10', '2026-11']);
     expect(r.avg).toBe(200);
     expect(r.trend).toBe('more');
@@ -39,11 +38,21 @@ describe('categoryInsight', () => {
     expect([year.total, year.avg, year.trend]).toEqual([400, 100, 'more']);
     const all = run(l, { period: 'all', periodKey: '' });
     expect([all.total, all.avg, all.trend]).toEqual([500, null, null]);
-    expect(all.bars.every((b) => b.current)).toBe(true);
+    expect(all.bars.every((b) => b.selected)).toBe(true);
+  });
+  it('тап по столбику: сумма и операции — за него, среднее не меняется', () => {
+    const r = run(list, { at: '2026-10' });
+    expect([r.at, r.total, r.ops.length, r.avg, r.trend]).toEqual(['2026-10', 300, 1, 200, null]);
+    expect(r.bars.filter((b) => b.selected).map((b) => b.key)).toEqual(['2026-10']);
+    // столбик самого периода и чужой ключ — сам период
+    expect(run(list, { at: '2026-11' })).toEqual(run(list));
+    expect(run(list, { at: '2020-01' })).toEqual(run(list));
+    const all = run([tx('2025-05-01', -100), tx('2026-05-01', -400)], { period: 'all', periodKey: '', at: '2025' });
+    expect([all.at, all.total, all.ops.length]).toEqual(['2025', 100, 1]);
   });
   it('первый месяц — сравнивать не с чем; без курса — пропускается', () => {
     const r = run([tx('2026-11-01', -100), tx('2026-11-02', -1)], { toValue: (t) => (t.amount === -1 ? null : 100) });
-    expect([r.total, r.count, r.avg, r.trend]).toEqual([100, 1, null, null]);
+    expect([r.total, r.ops.length, r.avg, r.trend]).toEqual([100, 1, null, null]);
   });
 });
 

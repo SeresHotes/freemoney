@@ -1782,6 +1782,8 @@ code {
   overflow-wrap: anywhere;
 }
 .cat-sheet__note {
+  flex: 0 0 auto;
+  margin-top: 0.4rem;
   font-size: 0.85rem;
 }
 .cat-sheet__sum {
@@ -1791,10 +1793,10 @@ code {
 .cat-sheet__body {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .cat-sheet__bars {
   display: flex;
-  align-items: flex-end;
   gap: clamp(0.2rem, 1.5vw, 0.5rem);
   margin: 1rem 0;
 }
@@ -1802,9 +1804,15 @@ code {
   flex: 1;
   min-width: 0;
   max-width: 72px;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end; /* кнопка — во всю высоту графика */
   gap: 0.25rem;
   font-size: clamp(0.6rem, 3vw, 0.72rem);
   color: var(--muted);
@@ -1815,11 +1823,11 @@ code {
   border-radius: 4px 4px 0 0;
   opacity: 0.4;
 }
-.cat-sheet__col.is-current {
+.cat-sheet__col.is-selected {
   color: var(--text);
   font-weight: 700;
 }
-.cat-sheet__col.is-current .cat-sheet__bar {
+.cat-sheet__col.is-selected .cat-sheet__bar {
   opacity: 1;
 }
 .cat-sheet__title {

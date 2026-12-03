@@ -400,7 +400,7 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
               <span className="donut__expense" style={{ fontSize: Math.max(sumFs, fitFs([heldItem.value])) }}>
                 {formatValue(heldItem.value)}
               </span>
-              {canOpen && holdAt && <span className="ring__hint">{holdAt === 'center' ? 'отпустите' : 'сюда — подробнее'}</span>}
+              {canOpen && holdAt && <span className="ring__hint">{holdAt === 'center' ? 'отпустите' : 'в центр — подробнее'}</span>}
             </>
           ) : (
             <>

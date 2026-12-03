@@ -106,9 +106,10 @@ export default function Home() {
     lsWrite(LS_HOME_PERIOD, p === 'month' ? '' : p);
     setSearchParams({}, { replace: true });
   };
-  const periodTitle = period === 'month'
-    ? monthLabel(periodKey).replace(/\s*г\.?$/, '').replace(/^./, (c) => c.toUpperCase())
-    : period === 'year' ? `${periodKey} год` : 'Всё время';
+  // Название периода по ключу: «Ноябрь 2026» / «2026 год».
+  const keyTitle = (key) => (period === 'month'
+    ? monthLabel(key).replace(/\s*г\.?$/, '').replace(/^./, (c) => c.toUpperCase()) : `${key} год`);
+  const periodTitle = period === 'all' ? 'Всё время' : keyTitle(periodKey);
   const inPeriod = (date) => (period === 'month' ? monthKey(date) === periodKey
     : period === 'year' ? (date || '').slice(0, 4) === periodKey : true);
 
@@ -164,24 +165,29 @@ export default function Home() {
     return { income: inc, expense: exp, byCategory: cats, skipped };
   }, [transactions, categories, toBase, baseCurrency, period, periodKey, selWallet]);
 
-  // Переход в статистику/операции: тот же период и кошелёк, что на главной.
-  const periodQuery = (extra = {}) => {
-    const q = new URLSearchParams({ ...extra, mode: period });
+  // Переход в статистику/операции: тот же период и кошелёк, что на главной;
+  // key — другой месяц/год (столбик, выбранный в шторке категории).
+  const periodQuery = (extra = {}, key = periodKey) => {
+    const q = new URLSearchParams({ ...extra, mode: period === 'all' && key ? 'year' : period });
     if (selWallet) q.set('wallet', selWallet);
-    const range = period === 'month' ? monthRange(periodKey)
-      : period === 'year' ? { from: `${periodKey}-01-01`, to: `${periodKey}-12-31` } : {};
+    const range = period === 'month' ? monthRange(key)
+      : key ? { from: `${key}-01-01`, to: `${key}-12-31` } : {};
     Object.entries(range).forEach(([k, v]) => q.set(k, v));
     return q.toString();
   };
 
   // Шторка категории (удержать на кольце и довести до центра). Категория — в
-  // адресе (?details=): вернулся из операции или статистики — шторка на месте.
+  // адресе (?details=, выбранный столбик — ?at=): вернулся из операции или
+  // статистики — шторка на месте.
   const detailsName = searchParams.get('details');
   const detailsCat = detailsName ? byCategory.find((c) => c.name === detailsName) : null;
-  const setDetails = (name) => {
+  const detailsAt = searchParams.get('at') || '';
+  const setDetails = (name, at = '') => {
     const next = new URLSearchParams(searchParams);
     if (name) next.set('details', name);
     else next.delete('details');
+    if (at) next.set('at', at);
+    else next.delete('at');
     setSearchParams(next, { replace: true });
   };
   const insight = useMemo(() => detailsCat && categoryInsight(
@@ -190,10 +196,11 @@ export default function Home() {
       name: detailsCat.name,
       period,
       periodKey,
+      at: detailsAt,
       today: todayIso(),
       toValue: (t) => flowValue(t, txAmountInBase(t, toBase, baseCurrency)),
     },
-  ), [detailsCat, transactions, selWallet, period, periodKey, toBase, baseCurrency]);
+  ), [detailsCat, transactions, selWallet, period, periodKey, detailsAt, toBase, baseCurrency]);
 
   const emptyText = period === 'all' ? 'Пока нет расходов'
     : period === 'year' ? (isCurrent ? 'Пока нет расходов в этом году' : 'В этом году расходов нет')
@@ -331,11 +338,12 @@ export default function Home() {
           cat={detailsCat}
           insight={insight}
           period={period}
-          title={periodTitle}
+          title={insight.at ? keyTitle(insight.at) : periodTitle}
           formatValue={(v) => formatAmount(v, baseCurrency)}
           onClose={() => setDetails('')}
-          onOps={() => navigate(`/transactions?${periodQuery({ type: 'expense', category: detailsCat.name })}`)}
-          onStats={() => navigate(`/stats?${periodQuery({ category: detailsCat.name })}`)}
+          onPick={(key) => setDetails(detailsCat.name, key)}
+          onOps={() => navigate(`/transactions?${periodQuery({ type: 'expense', category: detailsCat.name }, insight.at || periodKey)}`)}
+          onStats={() => navigate(`/stats?${periodQuery({ category: detailsCat.name }, insight.at || periodKey)}`)}
           onOpen={(t) => navigate(`/edit/${t.id}`)}
         />
       )}
