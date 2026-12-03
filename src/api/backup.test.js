@@ -7,7 +7,7 @@ const makeBackend = () => ({
   fetchCategories: vi.fn(async () => []), setSetting: vi.fn(), saveTemplate: vi.fn(),
 });
 const tx = (id, extra = {}) => ({ id, date: '2026-09-01', type: 'expense', amount: -100, category: 'Продукты', wallet: 'AMD', currency: 'AMD', tags: [], note: '', ...extra });
-const file = (transactions) => JSON.stringify({ app: 'freemoney', version: 2, dataVersion: DATA_VERSION, transactions });
+const file = (transactions) => JSON.stringify({ app: 'freemoney', version: 3, dataVersion: DATA_VERSION, transactions });
 
 describe('importBackup: удаление операций через deleted: true', () => {
   it('существующую операцию удаляет, новые добавляет, остальные обновляет', async () => {
@@ -25,5 +25,14 @@ describe('importBackup: удаление операций через deleted: tr
     expect(backend.deleteTransaction).not.toHaveBeenCalled();
     expect(backend.addTransactions).not.toHaveBeenCalled();
     expect(r.deleted).toBe(0);
+  });
+});
+
+describe('importBackup: версия формата', () => {
+  it('файл новее формата (v4) не загружается', async () => {
+    const backend = makeBackend();
+    const text = JSON.stringify({ app: 'freemoney', version: 4, dataVersion: DATA_VERSION, transactions: [tx('a')] });
+    await expect(importBackup(text, backend, { wallets: [], categories: [], tags: [], transactions: [] })).rejects.toThrow(/Обновите приложение/);
+    expect(backend.addTransactions).not.toHaveBeenCalled();
   });
 });
