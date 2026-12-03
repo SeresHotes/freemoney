@@ -49,6 +49,7 @@ import {
 import { SPREADSHEET_TITLE, DEFAULT_BASE_CURRENCY } from '../config';
 import { DEFAULT_ICON } from './defaults';
 import { toDatetime } from '../utils/format';
+import { DATA_VERSION, checkDataVersion } from './dataVersion';
 import { normalizeTx } from '../utils/model';
 import { normalizeTemplate } from '../utils/templates';
 
@@ -85,6 +86,7 @@ const TEMPLATE_HEADER = [
 ];
 const META_HEADER = ['key', 'value'];
 const SCHEMA_VERSION_KEY = 'schemaVersion';
+const DATA_VERSION_KEY = 'dataVersion'; // см. api/dataVersion.js
 
 // Миграции схемы Google-таблицы, по порядку. Индекс+1 = целевая версия: элемент i
 // приводит таблицу с версии i к версии i+1. Каждая миграция ДОЛЖНА быть
@@ -445,20 +447,23 @@ export async function initSpreadsheet(title = SPREADSHEET_TITLE) {
   return id;
 }
 
-// Прочитать версию схемы из листа _Meta. Отсутствие листа или ключа = версия 0
-// (пре-версионная таблица); при отсутствующем листе запрос не делаем.
-async function readSchemaVersion(id, metaExists) {
-  if (!metaExists) return 0;
+// Прочитать версии из листа _Meta: схемы листов и данных. Отсутствие листа или
+// ключа = версия 0 (пре-версионная таблица); при отсутствующем листе запрос не делаем.
+async function readMetaVersions(id, metaExists) {
+  if (!metaExists) return { schema: 0, data: 0 };
   const rows = await getValues(id, `${SHEET_META}!A2:B`);
-  const row = rows.find((r) => r[0] === SCHEMA_VERSION_KEY);
-  return row ? Number(row[1]) || 0 : 0;
+  const get = (key) => Number(rows.find((r) => r[0] === key)?.[1]) || 0;
+  return { schema: get(SCHEMA_VERSION_KEY), data: get(DATA_VERSION_KEY) };
 }
 
-// Записать версию схемы в лист _Meta (перезаписывает шапку и строку версии).
+// Записать версии в лист _Meta: шапка, строка версии схемы и строка версии
+// данных (позиции фиксированные — старые версии приложения переписывают только
+// A1:B2 и строку данных не задевают).
 async function writeSchemaVersion(id, version) {
-  await updateValues(id, `${SHEET_META}!A1:B2`, [
+  await updateValues(id, `${SHEET_META}!A1:B3`, [
     META_HEADER,
     [SCHEMA_VERSION_KEY, String(version)],
+    [DATA_VERSION_KEY, String(DATA_VERSION)],
   ]);
 }
 
@@ -469,6 +474,13 @@ async function writeSchemaVersion(id, version) {
 export async function ensureSyncSchema(id) {
   const meta = await getSpreadsheetMeta(id);
   const titles = new Set((meta.sheets || []).map((s) => s.properties.title));
+
+  const metaExists = titles.has(SHEET_META);
+  const versions = await readMetaVersions(id, metaExists);
+  // Таблица новее приложения (её обновила более новая версия) — не трогаем и
+  // не читаем: данные нельзя загружать раньше приложения, которое их понимает.
+  checkDataVersion(versions.data, 'sheet');
+  checkDataVersion(versions.schema, 'sheet', SCHEMA_VERSION);
 
   // Недостающие листы заводим только с заголовками — данные придут из синка.
   if (!titles.has(SHEET_WALLET)) {
@@ -488,14 +500,13 @@ export async function ensureSyncSchema(id) {
     await updateValues(id, `${SHEET_TEMPLATE}!A1`, [TEMPLATE_HEADER]);
   }
 
-  const metaExists = titles.has(SHEET_META);
   if (!metaExists) await addSheet(id, SHEET_META);
-  const current = await readSchemaVersion(id, metaExists);
 
-  for (let v = current; v < SCHEMA_VERSION; v += 1) {
+  for (let v = versions.schema; v < SCHEMA_VERSION; v += 1) {
     await MIGRATIONS[v](id);
     await writeSchemaVersion(id, v + 1);
   }
+  if (versions.data < DATA_VERSION) await writeSchemaVersion(id, SCHEMA_VERSION);
 }
 
 export async function findExistingSpreadsheets() {

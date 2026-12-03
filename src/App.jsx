@@ -22,6 +22,7 @@ import NavSettings from './pages/NavSettings';
 import Templates from './pages/Templates';
 import TemplateEdit from './pages/TemplateEdit';
 import { LoadingScreen } from './pages/Gate';
+import DataTooNewScreen from './components/DataTooNewScreen';
 
 // Статистика тянет recharts — грузим её отдельным чанком по требованию.
 const Stats = lazy(() => import('./pages/Stats'));
@@ -51,9 +52,11 @@ function SyncSetupRedirect() {
 }
 
 function Shell() {
-  const { status } = useApp();
+  const { status, dataTooNew } = useApp();
 
   if (status === 'loading') return <LoadingScreen />;
+  // Данные новее приложения — сначала обновление, данные не показываем.
+  if (dataTooNew) return <DataTooNewScreen />;
 
   return (
     <div className="app">

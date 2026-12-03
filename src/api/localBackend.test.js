@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { initLocalStore, createLocalBackend, rawDump, resetLocalStore } from './localBackend';
 import { DEFAULT_CATEGORIES } from './defaults';
+import { DATA_VERSION, DataTooNewError } from './dataVersion';
 
 // newId() берёт window.crypto — в node окна нет.
 globalThis.window ??= globalThis;
@@ -79,6 +80,39 @@ async function seedDuplicates(mutate = (c) => c) {
   db.close();
   return d.categories;
 }
+
+describe('ensureSchema — версия данных', () => {
+  const setMeta = (value) => new Promise((resolve, reject) => {
+    const r = indexedDB.open('freemoney');
+    r.onsuccess = () => {
+      const tx = r.result.transaction('_meta', 'readwrite');
+      tx.objectStore('_meta').put({ key: 'dataVersion', value });
+      tx.oncomplete = () => { r.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+
+  it('отмечает версию приложения в _meta', async () => {
+    await initLocalStore();
+    await createLocalBackend().ensureSchema();
+    await setMeta(DATA_VERSION); // не падает на своей версии
+    await createLocalBackend().ensureSchema();
+  });
+
+  it('данные новее приложения — DataTooNewError', async () => {
+    await initLocalStore();
+    await setMeta(DATA_VERSION + 1);
+    await expect(createLocalBackend().ensureSchema()).rejects.toBeInstanceOf(DataTooNewError);
+  });
+
+  it('база IndexedDB новее структуры приложения — DataTooNewError', async () => {
+    await new Promise((resolve) => {
+      const r = indexedDB.open('freemoney', 999);
+      r.onsuccess = () => { r.result.close(); resolve(); };
+    });
+    await expect(initLocalStore()).rejects.toBeInstanceOf(DataTooNewError);
+  });
+});
 
 describe('ensureSchema — чистка задвоенных категорий', () => {
   it('точные копии гасит tombstone-ом, оставляя по одной категории', async () => {
