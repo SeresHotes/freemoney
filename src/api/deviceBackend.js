@@ -6,7 +6,7 @@ import { DEFAULT_CATEGORIES, DEFAULT_ICON } from './defaults';
 import { DEFAULT_BASE_CURRENCY } from '../config';
 import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
-import { normalizeTx } from '../utils/model';
+import { normalizeTx, normalizeLegacyTx } from '../utils/model';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
@@ -14,6 +14,7 @@ const encArch = (v) => (v ? '1' : '');
 const decArch = (c) => c === '1' || c === 'archived' || c === 'true' || c === 'TRUE';
 
 const DIR = Directory.Documents;
+const SIGN_MIGRATION_KEY = 'freemoney:signmig1:device';
 const FOLDER = 'freemoney';
 
 const FILES = {
@@ -154,6 +155,15 @@ export function createDeviceBackend() {
         await saveWallets(migrated);
         const txs = await loadTx();
         await saveTx(txs.map((t) => ({ ...t, wallet: idToName.get(t.wallet) || t.wallet })));
+      }
+      // Разово: знак расхода/дохода стал свободным (возврат расхода > 0) — старые
+      // записи (расход с положительной суммой) приводим к знаку по типу, пока
+      // возвратов в файле ещё нет. См. localBackend.ensureSchema.
+      if (!localStorage.getItem(SIGN_MIGRATION_KEY)) {
+        const txs = await loadTx();
+        const fixed = txs.map(normalizeLegacyTx);
+        if (fixed.some((t, i) => t.amount !== txs[i].amount)) await saveTx(fixed);
+        localStorage.setItem(SIGN_MIGRATION_KEY, '1');
       }
     },
 

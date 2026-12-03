@@ -7,7 +7,9 @@
 //   • Тип операции: transfer_in/out → transfer, adjust_in/out → adjust,
 //     interest_in/out → interest; expense/income остаются. Направление теперь
 //     живёт в ЗНАКЕ amount, а не в суффиксе типа.
-//   • amount — знаковый: расход/перевод-из/списание < 0, доход/перевод-в > 0.
+//   • amount — знаковый вклад в баланс кошелька. У расхода и дохода знак
+//     СВОБОДНЫЙ: обычный расход < 0, возврат/компенсация расхода > 0; обычный
+//     доход > 0, сторно дохода < 0. Тип (расход/доход) и знак — независимы.
 //   • Метки-контейнеры (кошелёк/категория/тег): строковый status active/archived
 //     заменён булевым archived. deleted (tombstone) остаётся отдельным флагом.
 
@@ -17,19 +19,36 @@ export function normalizeType(type) {
 }
 
 // Знаковая величина операции по (возможно, старому) type+amount. Не аллоцирует —
-// годится для горячих циклов расчёта баланса. Работает и на старых записях
-// (положительный amount + суффикс/expense), и на новых (знаковый amount).
+// годится для горячих циклов расчёта баланса. Суффиксы _in/_out старого формата
+// задают знак; у слитых типов, расхода и дохода amount уже знаковый.
 export function signedAmount(type, amount) {
   const raw = String(type || '');
   const num = Number(amount) || 0;
-  if (raw.endsWith('_out') || raw === 'expense') return -Math.abs(num);
-  if (raw.endsWith('_in') || raw === 'income') return Math.abs(num);
-  return num; // объединённые типы (transfer/adjust/interest) — amount уже знаковый
+  if (raw.endsWith('_out')) return -Math.abs(num);
+  if (raw.endsWith('_in')) return Math.abs(num);
+  return num;
 }
 
 // Привести операцию к новой модели: слитый тип + знаковый amount.
 export function normalizeTx(t) {
   return { ...t, type: normalizeType(t.type), amount: signedAmount(t.type, t.amount) };
+}
+
+// Знак по ТИПУ — только для данных, записанных до свободного знака расхода/дохода
+// (тогда расход всегда < 0, доход > 0, а старый формат хранил их положительными).
+// Применяется разово: миграция хранилищ и импорт старых бэкапов/CSV. На свежих
+// данных звать нельзя — превратит возврат (расход > 0) в обычный расход.
+export function legacySignedAmount(type, amount) {
+  const raw = String(type || '');
+  const num = Number(amount) || 0;
+  if (raw === 'expense') return -Math.abs(num);
+  if (raw === 'income') return Math.abs(num);
+  return signedAmount(raw, num);
+}
+
+// normalizeTx для данных старого формата (см. legacySignedAmount).
+export function normalizeLegacyTx(t) {
+  return { ...t, type: normalizeType(t.type), amount: legacySignedAmount(t.type, t.amount) };
 }
 
 // Флаг «в архиве»: новый булев archived, либо старый status === 'archived'.

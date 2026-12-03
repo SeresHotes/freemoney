@@ -9,7 +9,7 @@
 import { DEFAULT_CATEGORIES, DEFAULT_ICON } from './defaults';
 import { DEFAULT_BASE_CURRENCY } from '../config';
 import { newId, nowStamp } from '../utils/format';
-import { normalizeTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
+import { normalizeTx, normalizeLegacyTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
 import { hydrateExtra } from './store';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
@@ -23,6 +23,8 @@ const STORE_TAG = 'tags';
 const STORE_SETTINGS = 'settings';
 const STORE_TEMPLATE = 'templates';
 const STORE_META = '_meta'; // служебное: снапшот синхронизации и пр.
+// Флаг в _meta: разовая миграция знака расхода/дохода выполнена (см. ensureSchema).
+const SIGN_MIGRATION_META = 'signmig1';
 
 // Соответствие имени сущности (как в sync.js) имени хранилища IndexedDB.
 const STORE_BY_ENTITY = {
@@ -453,6 +455,22 @@ export function createLocalBackend() {
           if (next.updatedAt == null || next.updatedAt > stamp) next = { ...next, updatedAt: stamp };
           if (next !== r) await reqToPromise(s.put(next));
         }
+      }
+      // Разово: знак расхода/дохода стал свободным (возврат расхода > 0). Записи,
+      // сохранённые раньше, могли остаться в старом формате (расход с положительной
+      // суммой) — до сих пор их знак чинило чтение, теперь положительный расход —
+      // это возврат. Пока возвратов в сторе ещё нет, приводим знак по типу и
+      // сохраняем. updatedAt не трогаем: по содержимому запись совпадает с тем,
+      // что уже видела синхронизация (она читала её через прежнюю нормализацию).
+      const signDone = await reqToPromise(store(db, STORE_META, 'readonly').get(SIGN_MIGRATION_META));
+      if (!signDone) {
+        const txs = await getAll(db, STORE_TX);
+        const s = store(db, STORE_TX, 'readwrite');
+        for (const r of txs) {
+          const next = normalizeLegacyTx(r);
+          if (next.amount !== r.amount || next.type !== r.type) await reqToPromise(s.put(next));
+        }
+        await put(db, STORE_META, { key: SIGN_MIGRATION_META, value: true });
       }
       // Чистка задвоенных дефолтных категорий (баг двойного посева).
       await removeDuplicateCategories(db);

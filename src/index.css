@@ -1925,6 +1925,16 @@ code {
   accent-color: var(--accent);
   flex: 0 0 auto;
 }
+.reverse-toggle {
+  align-items: flex-start;
+  margin-top: -0.25rem;
+}
+.reverse-toggle input {
+  margin-top: 0.15rem;
+}
+.reverse-toggle__hint {
+  font-size: 0.8rem;
+}
 .tpl-save__value {
   margin-left: auto;
   overflow: hidden;

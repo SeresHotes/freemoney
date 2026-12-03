@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeType, signedAmount, normalizeTx, isArchived, normalizeArchivable, duplicateCategoryIds } from './model';
+import {
+  normalizeType, signedAmount, normalizeTx, legacySignedAmount, normalizeLegacyTx,
+  isArchived, normalizeArchivable, duplicateCategoryIds,
+} from './model';
 
 describe('normalizeType', () => {
   it('срезает суффикс направления', () => {
@@ -16,9 +19,7 @@ describe('normalizeType', () => {
 });
 
 describe('signedAmount', () => {
-  it('старый формат: положительный amount + тип задаёт знак', () => {
-    expect(signedAmount('expense', 100)).toBe(-100);
-    expect(signedAmount('income', 100)).toBe(100);
+  it('старый формат: суффикс _in/_out задаёт знак', () => {
     expect(signedAmount('transfer_out', 50)).toBe(-50);
     expect(signedAmount('transfer_in', 50)).toBe(50);
     expect(signedAmount('adjust_out', 7)).toBe(-7);
@@ -30,9 +31,25 @@ describe('signedAmount', () => {
     expect(signedAmount('adjust', -7)).toBe(-7);
     expect(signedAmount('interest', -3)).toBe(-3);
   });
-  it('expense/income приводят к нужному знаку независимо от входного', () => {
-    expect(signedAmount('expense', -100)).toBe(-100); // уже знаковый — не ломаем
+  it('у расхода и дохода знак свободный: возврат и сторно сохраняются', () => {
+    expect(signedAmount('expense', -100)).toBe(-100);
+    expect(signedAmount('expense', 100)).toBe(100); // возврат расхода
     expect(signedAmount('income', 100)).toBe(100);
+    expect(signedAmount('income', -100)).toBe(-100); // сторно дохода
+  });
+});
+
+describe('legacySignedAmount / normalizeLegacyTx (данные до свободного знака)', () => {
+  it('знак расхода/дохода — по типу', () => {
+    expect(legacySignedAmount('expense', 100)).toBe(-100);
+    expect(legacySignedAmount('expense', -100)).toBe(-100);
+    expect(legacySignedAmount('income', -100)).toBe(100);
+    expect(legacySignedAmount('transfer_out', 50)).toBe(-50);
+    expect(legacySignedAmount('adjust', -7)).toBe(-7);
+  });
+  it('normalizeLegacyTx сливает тип и чинит знак', () => {
+    expect(normalizeLegacyTx({ type: 'expense', amount: 30 })).toEqual({ type: 'expense', amount: -30 });
+    expect(normalizeLegacyTx({ type: 'interest_out', amount: 3 })).toEqual({ type: 'interest', amount: -3 });
   });
 });
 
@@ -42,8 +59,8 @@ describe('normalizeTx (идемпотентность)', () => {
     expect(out.type).toBe('transfer');
     expect(out.amount).toBe(-50);
   });
-  it('старый expense (положительный) → отрицательный', () => {
-    expect(normalizeTx({ type: 'expense', amount: 30 }).amount).toBe(-30);
+  it('положительный расход — возврат, остаётся положительным', () => {
+    expect(normalizeTx({ type: 'expense', amount: 30 }).amount).toBe(30);
   });
   it('повторное применение ничего не меняет', () => {
     const once = normalizeTx({ type: 'transfer_out', amount: 50 });
@@ -51,6 +68,8 @@ describe('normalizeTx (идемпотентность)', () => {
     expect(twice).toEqual(once);
     const exp1 = normalizeTx({ type: 'expense', amount: 30 });
     expect(normalizeTx(exp1)).toEqual(exp1);
+    const leg = normalizeLegacyTx({ type: 'expense', amount: 30 });
+    expect(normalizeLegacyTx(leg)).toEqual(leg);
   });
   it('сохраняет прочие поля', () => {
     const t = normalizeTx({ type: 'income', amount: 10, id: 'x', wallet: 'W', updatedAt: 5, deleted: true });

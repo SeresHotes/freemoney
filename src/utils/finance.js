@@ -26,10 +26,20 @@ export function txKind(t) {
 // Знаковый вклад операции в баланс кошелька (в его валюте). amount уже знаковый
 // в новой модели; signedAmount дополнительно понимает старый формат (положительный
 // amount + суффикс _in/_out), поэтому расчёт корректен и на немигрированных записях.
+// У расхода и дохода знак свободный: возврат расхода (> 0) пополняет кошелёк.
 // Проценты (interest) — как корректировки: влияют на баланс, но это не доход/расход
 // (в статистику потоков не попадают, категории не требуют).
 export function signedDelta(t) {
   return signedAmount(t.type, t.amount);
+}
+
+// Вклад операции в итог своего вида (расходы или доходы) по знаковой сумме v
+// (в любой валюте). Расход: обычный (v < 0) увеличивает расходы, возврат (v > 0)
+// уменьшает. Доход: обычный (v > 0) увеличивает доходы, сторно (v < 0) уменьшает.
+// null (нет курса) остаётся null.
+export function flowValue(t, v) {
+  if (v == null) return null;
+  return isExpense(t) ? -v : v;
 }
 
 // Проверка операции по набору фильтров (пустой массив = без ограничения).
@@ -100,7 +110,10 @@ export function totalsByCategory(transactions, toDisplay, match = isExpense) {
     const name = t.category || 'Без категории';
     map.set(name, (map.get(name) || 0) + value);
   }
-  return [...map.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+  // Категория, где возвраты перекрыли траты (итог ≤ 0), в разбивку не попадает:
+  // доли (donut, топ) имеют смысл только у положительных итогов.
+  return [...map.entries()].filter(([, value]) => value > 0.005)
+    .map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 }
 
 // Баланс кошелька в его валюте. Корректировки (adjust) и проценты (interest)

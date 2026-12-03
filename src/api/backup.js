@@ -1,9 +1,11 @@
 // Единая резервная копия: весь набор данных в одном JSON-файле.
 
 import { downloadFile } from '../utils/csv';
-import { isArchived } from '../utils/model';
+import { isArchived, normalizeLegacyTx } from '../utils/model';
 
-const VERSION = 2;
+// v3: знак расхода/дохода свободный (возврат расхода > 0). В бэкапах v1–v2 знак
+// задавался типом — при импорте приводим его по типу (normalizeLegacyTx).
+const VERSION = 3;
 
 export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [] }) {
   const payload = {
@@ -96,7 +98,7 @@ export async function importBackup(text, backend, current) {
   const toUpdate = [];
   for (const t of data.transactions || []) {
     // Старые бэкапы хранят объединяющий id под именем transferId — переносим в groupId.
-    const { transferId, ...rest } = t;
+    const { transferId, ...rest } = (data.version ?? 1) < 3 ? normalizeLegacyTx(t) : t;
     const tx = { ...rest, groupId: t.groupId ?? transferId ?? '', wallet: oldIdToName.get(t.wallet) || t.wallet };
     if (existingIds.has(t.id)) {
       toUpdate.push(tx);

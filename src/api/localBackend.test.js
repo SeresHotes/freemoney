@@ -80,6 +80,34 @@ async function seedDuplicates(mutate = (c) => c) {
   return d.categories;
 }
 
+describe('ensureSchema — разовая миграция знака расхода/дохода', () => {
+  const tx = (id, type, amount) => ({
+    id, date: '2026-12-01', time: '10:00:00', type, amount,
+    category: 'Продукты', wallet: 'Основной', currency: 'RUB', tags: [], note: '',
+  });
+
+  it('старые записи приводит к знаку по типу и не трогает updatedAt', async () => {
+    const backend = createLocalBackend();
+    await backend.addTransactions([tx('e', 'expense', 100), tx('i', 'income', -50), tx('t', 'transfer_out', 20)]);
+    const stampBefore = (await rawDump()).transactions.find((t) => t.id === 'e').updatedAt;
+    await backend.ensureSchema();
+    const byId = Object.fromEntries((await rawDump()).transactions.map((t) => [t.id, t]));
+    expect(byId.e.amount).toBe(-100);
+    expect(byId.i.amount).toBe(50);
+    expect(byId.t).toMatchObject({ type: 'transfer', amount: -20 });
+    expect(byId.e.updatedAt).toBe(stampBefore);
+  });
+
+  it('выполняется один раз: возврат, записанный после миграции, остаётся возвратом', async () => {
+    const backend = createLocalBackend();
+    await backend.ensureSchema();
+    await backend.addTransaction(tx('r', 'expense', 240));
+    await backend.ensureSchema();
+    const [r] = await backend.fetchTransactions();
+    expect(r.amount).toBe(240);
+  });
+});
+
 describe('ensureSchema — чистка задвоенных категорий', () => {
   it('точные копии гасит tombstone-ом, оставляя по одной категории', async () => {
     const originals = await seedDuplicates();
