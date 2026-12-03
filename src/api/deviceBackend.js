@@ -8,13 +8,13 @@ import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
 import { normalizeTx, normalizeLegacyTx } from '../utils/model';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
+import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
 const encArch = (v) => (v ? '1' : '');
 const decArch = (c) => c === '1' || c === 'archived' || c === 'true' || c === 'TRUE';
 
 const DIR = Directory.Documents;
-const SIGN_MIGRATION_KEY = 'freemoney:signmig1:device';
 const FOLDER = 'freemoney';
 
 const FILES = {
@@ -24,6 +24,8 @@ const FILES = {
   tags: 'tags.csv',
   settings: 'settings.csv',
   templates: 'templates.csv',
+  // Служебное: версия данных в файлах (см. api/dataVersion.js).
+  meta: 'meta.csv',
 };
 
 const TX_COLS = ['id', 'datetime', 'type', 'amount', 'category', 'note', 'tags', 'wallet', 'currency', 'origAmount', 'origCurrency', 'groupId', 'rate'];
@@ -141,7 +143,13 @@ export function createDeviceBackend() {
     resetAll: initDeviceStore,
 
     ensureSchema: async () => {
-      if (!(await isDeviceStoreReady())) { await initDeviceStore(); return; }
+      // Файлы новее приложения — ничего не трогаем и не читаем.
+      const meta = Object.fromEntries((await readRows(FILES.meta)).slice(1));
+      const stored = checkDataVersion(meta.dataVersion, 'device');
+      const stamp = () => (stored < DATA_VERSION
+        ? writeRows(FILES.meta, ['key', 'value'], [['dataVersion', String(DATA_VERSION)]])
+        : null);
+      if (!(await isDeviceStoreReady())) { await initDeviceStore(); await stamp(); return; }
       // Миграция id→имя: старый wallets.csv начинался с колонки 'id'. Убираем id,
       // переводим ссылки операций t.wallet со старого id на имя кошелька.
       const rows = await readRows(FILES.wallets);
@@ -156,15 +164,14 @@ export function createDeviceBackend() {
         const txs = await loadTx();
         await saveTx(txs.map((t) => ({ ...t, wallet: idToName.get(t.wallet) || t.wallet })));
       }
-      // Разово: знак расхода/дохода стал свободным (возврат расхода > 0) — старые
-      // записи (расход с положительной суммой) приводим к знаку по типу, пока
-      // возвратов в файле ещё нет. См. localBackend.ensureSchema.
-      if (!localStorage.getItem(SIGN_MIGRATION_KEY)) {
+      // Данные до свободного знака расхода/дохода (версия < 2) — знак по типу,
+      // разово (см. localBackend.ensureSchema).
+      if (stored < FREE_SIGN_DATA_VERSION) {
         const txs = await loadTx();
         const fixed = txs.map(normalizeLegacyTx);
         if (fixed.some((t, i) => t.amount !== txs[i].amount)) await saveTx(fixed);
-        localStorage.setItem(SIGN_MIGRATION_KEY, '1');
       }
+      await stamp();
     },
 
     fetchAll: async () => {

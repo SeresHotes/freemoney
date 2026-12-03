@@ -11,6 +11,7 @@ import { DEFAULT_BASE_CURRENCY } from '../config';
 import { newId, nowStamp } from '../utils/format';
 import { normalizeTx, normalizeLegacyTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
 import { hydrateExtra } from './store';
+import { DATA_VERSION, FREE_SIGN_DATA_VERSION, DataTooNewError, checkDataVersion } from './dataVersion';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
 const DB_NAME = 'freemoney';
@@ -23,8 +24,8 @@ const STORE_TAG = 'tags';
 const STORE_SETTINGS = 'settings';
 const STORE_TEMPLATE = 'templates';
 const STORE_META = '_meta'; // служебное: снапшот синхронизации и пр.
-// Флаг в _meta: разовая миграция знака расхода/дохода выполнена (см. ensureSchema).
-const SIGN_MIGRATION_META = 'signmig1';
+// Ключ в _meta: версия данных в этом хранилище (см. api/dataVersion.js).
+const DATA_VERSION_META = 'dataVersion';
 
 // Соответствие имени сущности (как в sync.js) имени хранилища IndexedDB.
 const STORE_BY_ENTITY = {
@@ -53,14 +54,6 @@ const WALLET_REKEY_META = 'walletRekeyV4';
 // сборки на том же домене): открытие с меньшей версией кидает VersionError и
 // забрасывает всё локальное хранилище. Открытие без версии читает существующую
 // базу как есть (наши сторы — её подмножество), данные не теряются.
-function openDbCurrentVersion() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 function openDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -84,8 +77,9 @@ function openDb() {
     request.onerror = () => {
       const err = request.error;
       if (err && err.name === 'VersionError') {
-        // База новее нашей версии — открываем как есть, чтобы не потерять данные.
-        openDbCurrentVersion().then(resolve, reject);
+        // База новее нашей версии — её создало более новое приложение. Не
+        // открываем: данные нельзя читать раньше приложения, которое их понимает.
+        reject(new DataTooNewError(null, 'local'));
       } else {
         reject(err);
       }
@@ -414,6 +408,14 @@ export function createLocalBackend() {
     // Дозаполнить дефолты и проставить метки старым записям (миграция v2 → v3).
     ensureSchema: async () => {
       const db = await openDb();
+      // Данные новее приложения — ничего не трогаем и не читаем.
+      const stored = await reqToPromise(store(db, STORE_META, 'readonly').get(DATA_VERSION_META));
+      try {
+        checkDataVersion(stored?.value, 'local');
+      } catch (err) {
+        db.close();
+        throw err;
+      }
       // Шаг 3 миграции v4: залить кошельки (без id) в пересозданный по имени
       // стор из _meta-стэша, оставленного prepareWalletKeyMigration. Идемпотентно.
       const rekey = await reqToPromise(store(db, STORE_META, 'readonly').get(WALLET_REKEY_META));
@@ -456,24 +458,25 @@ export function createLocalBackend() {
           if (next !== r) await reqToPromise(s.put(next));
         }
       }
-      // Разово: знак расхода/дохода стал свободным (возврат расхода > 0). Записи,
-      // сохранённые раньше, могли остаться в старом формате (расход с положительной
-      // суммой) — до сих пор их знак чинило чтение, теперь положительный расход —
-      // это возврат. Пока возвратов в сторе ещё нет, приводим знак по типу и
-      // сохраняем. updatedAt не трогаем: по содержимому запись совпадает с тем,
-      // что уже видела синхронизация (она читала её через прежнюю нормализацию).
-      const signDone = await reqToPromise(store(db, STORE_META, 'readonly').get(SIGN_MIGRATION_META));
-      if (!signDone) {
+      // Данные до свободного знака расхода/дохода (версия < 2): расход мог
+      // храниться положительным — до сих пор знак чинило чтение, теперь
+      // положительный расход — это возврат. Приводим знак по типу разово (версия
+      // ниже поднимется) и сохраняем. updatedAt не трогаем: по содержимому запись
+      // совпадает с тем, что видела синхронизация (через прежнюю нормализацию).
+      if ((Number(stored?.value) || 0) < FREE_SIGN_DATA_VERSION) {
         const txs = await getAll(db, STORE_TX);
         const s = store(db, STORE_TX, 'readwrite');
         for (const r of txs) {
           const next = normalizeLegacyTx(r);
           if (next.amount !== r.amount || next.type !== r.type) await reqToPromise(s.put(next));
         }
-        await put(db, STORE_META, { key: SIGN_MIGRATION_META, value: true });
       }
       // Чистка задвоенных дефолтных категорий (баг двойного посева).
       await removeDuplicateCategories(db);
+      // Данные приведены к нашей версии — отмечаем её.
+      if ((Number(stored?.value) || 0) < DATA_VERSION) {
+        await put(db, STORE_META, { key: DATA_VERSION_META, value: DATA_VERSION });
+      }
       db.close();
     },
 

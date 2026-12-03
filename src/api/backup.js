@@ -2,15 +2,15 @@
 
 import { downloadFile } from '../utils/csv';
 import { isArchived, normalizeLegacyTx } from '../utils/model';
+import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
-// v3: знак расхода/дохода свободный (возврат расхода > 0). В бэкапах v1–v2 знак
-// задавался типом — при импорте приводим его по типу (normalizeLegacyTx).
-const VERSION = 3;
+const VERSION = 2;
 
 export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [] }) {
   const payload = {
     app: 'freemoney',
     version: VERSION,
+    dataVersion: DATA_VERSION,
     baseCurrency,
     wallets: wallets.map((w) => ({ name: w.name, currency: w.currency, archived: !!w.archived, kind: w.kind || 'cash' })),
     categories: categories.map((c) => ({ name: c.name, kind: c.kind, archived: !!c.archived, icon: c.icon, color: c.color || '' })),
@@ -36,6 +36,11 @@ export async function importBackup(text, backend, current) {
   // Убираем BOM (наш экспорт добавляет его для Excel) перед разбором JSON.
   const data = JSON.parse(text.replace(/^﻿/, ''));
   if (data.app !== 'freemoney') throw new Error('Не файл резервной копии FreeMoney');
+  // Файл от более новой версии приложения — не загружаем ни одной записи.
+  checkDataVersion(data.dataVersion, 'backup');
+  checkDataVersion(data.version, 'backup', VERSION);
+  // Бэкап до свободного знака расхода/дохода — знак приводим по типу.
+  const legacySign = (Number(data.dataVersion) || 0) < FREE_SIGN_DATA_VERSION;
 
   const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, templates: 0 };
 
@@ -98,7 +103,7 @@ export async function importBackup(text, backend, current) {
   const toUpdate = [];
   for (const t of data.transactions || []) {
     // Старые бэкапы хранят объединяющий id под именем transferId — переносим в groupId.
-    const { transferId, ...rest } = (data.version ?? 1) < 3 ? normalizeLegacyTx(t) : t;
+    const { transferId, ...rest } = legacySign ? normalizeLegacyTx(t) : t;
     const tx = { ...rest, groupId: t.groupId ?? transferId ?? '', wallet: oldIdToName.get(t.wallet) || t.wallet };
     if (existingIds.has(t.id)) {
       toUpdate.push(tx);

@@ -9,6 +9,7 @@ import { APP_VERSION, CHANNEL, IS_DEV_CHANNEL, SPREADSHEET_TITLE } from '../conf
 import { agoLabel } from '../utils/format';
 import { downloadTemplateXlsx, downloadTemplateCsv } from '../api/tableImport';
 import { forceUpdate } from '../components/UpdatePrompt';
+import { DATA_VERSION, DataTooNewError } from '../api/dataVersion';
 
 // Версию подставляет сборка (vite define). Локально без vite — 'dev'.
 
@@ -50,7 +51,7 @@ const SYNC_STATUS_TEXT = {
 // Секция «Синхронизация с Google» — включение/выключение, выбор таблицы, статус.
 function SyncSection() {
   const {
-    mode, syncEnabled, syncStatus, lastSyncAt, syncError, needsSignIn, isClientConfigured,
+    mode, syncEnabled, syncStatus, lastSyncAt, syncError, syncNeedsUpdate, needsSignIn, isClientConfigured,
     syncSetup, clearSyncSetup, hasBackup, restoreLocalBackup,
     beginSync, listSyncSheets, createSyncSheet, connectSyncSheet, disableSync, disconnectSync,
     syncNow,
@@ -259,6 +260,7 @@ function SyncSection() {
             </button>
           )}
           {syncError && <p className="form-error">{syncError}</p>}
+          {syncNeedsUpdate && <ForceUpdateButton />}
           <div className="settings-actions" style={{ marginTop: '0.75rem' }}>
             <button className="btn btn--block" onClick={disableSync} disabled={busy}>Выключить</button>
             <button className="btn btn--block" onClick={disconnectSync} disabled={busy}>Отвязать таблицу</button>
@@ -443,8 +445,10 @@ export default function Settings() {
       const text = await file.text();
       const r = await importAll(text);
       setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.templates ? `, шаблонов ${r.templates}` : ''}`);
-    } catch {
-      setMessage('Ошибка импорта. Проверьте, что это файл резервной копии FreeMoney (.json).');
+    } catch (err) {
+      setMessage(err instanceof DataTooNewError
+        ? `Файл создан более новой версией приложения (версия данных ${err.found ?? 'новее'}, приложение — до ${err.supported}). Обновите приложение и повторите импорт.`
+        : 'Ошибка импорта. Проверьте, что это файл резервной копии FreeMoney (.json).');
     } finally {
       setBusy(false);
     }
@@ -548,7 +552,7 @@ export default function Settings() {
       <section>
         <h2 className="section-title">О приложении</h2>
         <p className="muted">
-          Версия: <code>{APP_VERSION}</code>
+          Версия: <code>{APP_VERSION}</code> · данные v{DATA_VERSION}
           {IS_DEV_CHANNEL ? ` · канал ${CHANNEL}` : ''}
         </p>
         <p className="muted hint">
