@@ -3,6 +3,7 @@ import { initAuth, signIn, signOut, ensureToken, isSignedIn, consumeAuthError } 
 import { AuthError } from '../api/sheets';
 import { initSpreadsheet, findExistingSpreadsheets } from '../api/store';
 import { syncNow } from '../api/sync';
+import { DataTooNewError } from '../api/dataVersion';
 import {
   createLocalBackend, initLocalStore, requestPersistentStorage,
   prepareWalletKeyMigration, hasPreSyncBackup, restorePreSyncBackup,
@@ -60,6 +61,11 @@ export function AppProvider({ children }) {
   const [syncStatus, setSyncStatus] = useState('disabled');
   const [lastSyncAt, setLastSyncAt] = useState(Number(localStorage.getItem(LS_LAST_SYNC)) || null);
   const [syncError, setSyncError] = useState(null);
+  // Данные новее приложения (DataTooNewError): пока не обновимся — блокирующий
+  // экран. syncBlockedRef — пользователь решил работать без синхронизации до
+  // перезапуска (таблицу, которая новее приложения, не трогаем).
+  const [dataTooNew, setDataTooNew] = useState(null);
+  const syncBlockedRef = useRef(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   // Вошли в Google, но таблица ещё не выбрана — нужно показать выбор таблицы
   // (в т.ч. после возврата из редиректа входа в backend-режиме).
@@ -141,6 +147,7 @@ export function AppProvider({ children }) {
   const doSync = useCallback(async () => {
     const id = spreadsheetIdRef.current;
     if (!syncEnabledRef.current || !id || !IS_CLIENT_ID_CONFIGURED) return;
+    if (syncBlockedRef.current) return;
     if (syncingRef.current) { rerunRef.current = true; return; }
     syncingRef.current = true;
     setSyncStatus('syncing');
@@ -155,7 +162,10 @@ export function AppProvider({ children }) {
       setNeedsSignIn(false);
       setSyncStatus('idle');
     } catch (err) {
-      if (err instanceof AuthError || /session|token|no_session/i.test(err?.message || '')) {
+      if (err instanceof DataTooNewError) {
+        setDataTooNew(err);
+        setSyncError('Google-таблица новее приложения — обновите приложение.');
+      } else if (err instanceof AuthError || /session|token|no_session/i.test(err?.message || '')) {
         setNeedsSignIn(true);
         setSyncError('Нужен вход в Google, чтобы синхронизировать.');
       } else {
@@ -218,8 +228,11 @@ export function AppProvider({ children }) {
         try {
           await activateDevice();
           if (!cancelled) { setSyncStatus('disabled'); setStatus('ready'); }
-        } catch {
-          if (!cancelled) setStatus('ready');
+        } catch (err) {
+          if (!cancelled) {
+            if (err instanceof DataTooNewError) setDataTooNew(err);
+            setStatus('ready');
+          }
         }
         return;
       }
@@ -229,7 +242,11 @@ export function AppProvider({ children }) {
         await activateLocal();
       } catch (err) {
         console.error('Не удалось открыть локальное хранилище:', err);
-        if (!cancelled) { setError('Не удалось открыть локальное хранилище.'); setStatus('ready'); }
+        if (!cancelled) {
+          if (err instanceof DataTooNewError) setDataTooNew(err);
+          else setError('Не удалось открыть локальное хранилище.');
+          setStatus('ready');
+        }
         return;
       }
       if (cancelled) return;
@@ -900,7 +917,17 @@ export function AppProvider({ children }) {
     [track, loadData, scheduleSync],
   );
 
+  // Таблица новее приложения, а обновиться не вышло — работать дальше только
+  // локально (до перезапуска синхронизация не запускается).
+  const continueWithoutSync = useCallback(() => {
+    syncBlockedRef.current = true;
+    setDataTooNew(null);
+    setSyncStatus('error');
+  }, []);
+
   const value = {
+    dataTooNew,
+    continueWithoutSync,
     status,
     mode,
     categories,

@@ -8,6 +8,7 @@ import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
 import { normalizeTx } from '../utils/model';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
+import { DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
 const encArch = (v) => (v ? '1' : '');
@@ -23,6 +24,8 @@ const FILES = {
   tags: 'tags.csv',
   settings: 'settings.csv',
   templates: 'templates.csv',
+  // Служебное: версия данных в файлах (см. api/dataVersion.js).
+  meta: 'meta.csv',
 };
 
 const TX_COLS = ['id', 'datetime', 'type', 'amount', 'category', 'note', 'tags', 'wallet', 'currency', 'origAmount', 'origCurrency', 'groupId', 'rate'];
@@ -140,7 +143,13 @@ export function createDeviceBackend() {
     resetAll: initDeviceStore,
 
     ensureSchema: async () => {
-      if (!(await isDeviceStoreReady())) { await initDeviceStore(); return; }
+      // Файлы новее приложения — ничего не трогаем и не читаем.
+      const meta = Object.fromEntries((await readRows(FILES.meta)).slice(1));
+      const stored = checkDataVersion(meta.dataVersion, 'device');
+      const stamp = () => (stored < DATA_VERSION
+        ? writeRows(FILES.meta, ['key', 'value'], [['dataVersion', String(DATA_VERSION)]])
+        : null);
+      if (!(await isDeviceStoreReady())) { await initDeviceStore(); await stamp(); return; }
       // Миграция id→имя: старый wallets.csv начинался с колонки 'id'. Убираем id,
       // переводим ссылки операций t.wallet со старого id на имя кошелька.
       const rows = await readRows(FILES.wallets);
@@ -155,6 +164,7 @@ export function createDeviceBackend() {
         const txs = await loadTx();
         await saveTx(txs.map((t) => ({ ...t, wallet: idToName.get(t.wallet) || t.wallet })));
       }
+      await stamp();
     },
 
     fetchAll: async () => {

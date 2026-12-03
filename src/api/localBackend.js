@@ -11,6 +11,7 @@ import { DEFAULT_BASE_CURRENCY } from '../config';
 import { newId, nowStamp } from '../utils/format';
 import { normalizeTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
 import { hydrateExtra } from './store';
+import { DATA_VERSION, DataTooNewError, checkDataVersion } from './dataVersion';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
 const DB_NAME = 'freemoney';
@@ -23,6 +24,8 @@ const STORE_TAG = 'tags';
 const STORE_SETTINGS = 'settings';
 const STORE_TEMPLATE = 'templates';
 const STORE_META = '_meta'; // служебное: снапшот синхронизации и пр.
+// Ключ в _meta: версия данных в этом хранилище (см. api/dataVersion.js).
+const DATA_VERSION_META = 'dataVersion';
 
 // Соответствие имени сущности (как в sync.js) имени хранилища IndexedDB.
 const STORE_BY_ENTITY = {
@@ -51,14 +54,6 @@ const WALLET_REKEY_META = 'walletRekeyV4';
 // сборки на том же домене): открытие с меньшей версией кидает VersionError и
 // забрасывает всё локальное хранилище. Открытие без версии читает существующую
 // базу как есть (наши сторы — её подмножество), данные не теряются.
-function openDbCurrentVersion() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 function openDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -82,8 +77,9 @@ function openDb() {
     request.onerror = () => {
       const err = request.error;
       if (err && err.name === 'VersionError') {
-        // База новее нашей версии — открываем как есть, чтобы не потерять данные.
-        openDbCurrentVersion().then(resolve, reject);
+        // База новее нашей версии — её создало более новое приложение. Не
+        // открываем: данные нельзя читать раньше приложения, которое их понимает.
+        reject(new DataTooNewError(null, 'local'));
       } else {
         reject(err);
       }
@@ -412,6 +408,14 @@ export function createLocalBackend() {
     // Дозаполнить дефолты и проставить метки старым записям (миграция v2 → v3).
     ensureSchema: async () => {
       const db = await openDb();
+      // Данные новее приложения — ничего не трогаем и не читаем.
+      const stored = await reqToPromise(store(db, STORE_META, 'readonly').get(DATA_VERSION_META));
+      try {
+        checkDataVersion(stored?.value, 'local');
+      } catch (err) {
+        db.close();
+        throw err;
+      }
       // Шаг 3 миграции v4: залить кошельки (без id) в пересозданный по имени
       // стор из _meta-стэша, оставленного prepareWalletKeyMigration. Идемпотентно.
       const rekey = await reqToPromise(store(db, STORE_META, 'readonly').get(WALLET_REKEY_META));
@@ -456,6 +460,10 @@ export function createLocalBackend() {
       }
       // Чистка задвоенных дефолтных категорий (баг двойного посева).
       await removeDuplicateCategories(db);
+      // Данные приведены к нашей версии — отмечаем её.
+      if ((Number(stored?.value) || 0) < DATA_VERSION) {
+        await put(db, STORE_META, { key: DATA_VERSION_META, value: DATA_VERSION });
+      }
       db.close();
     },
 

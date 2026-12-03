@@ -2,6 +2,7 @@
 
 import { downloadFile } from '../utils/csv';
 import { isArchived } from '../utils/model';
+import { DATA_VERSION, checkDataVersion } from './dataVersion';
 
 const VERSION = 2;
 
@@ -9,6 +10,7 @@ export function exportBackup({ baseCurrency, wallets, categories, tags, transact
   const payload = {
     app: 'freemoney',
     version: VERSION,
+    dataVersion: DATA_VERSION,
     baseCurrency,
     wallets: wallets.map((w) => ({ name: w.name, currency: w.currency, archived: !!w.archived, kind: w.kind || 'cash' })),
     categories: categories.map((c) => ({ name: c.name, kind: c.kind, archived: !!c.archived, icon: c.icon, color: c.color || '' })),
@@ -34,6 +36,9 @@ export async function importBackup(text, backend, current) {
   // Убираем BOM (наш экспорт добавляет его для Excel) перед разбором JSON.
   const data = JSON.parse(text.replace(/^﻿/, ''));
   if (data.app !== 'freemoney') throw new Error('Не файл резервной копии FreeMoney');
+  // Файл от более новой версии приложения — не загружаем ни одной записи.
+  checkDataVersion(data.dataVersion, 'backup');
+  checkDataVersion(data.version, 'backup', VERSION);
 
   const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, templates: 0 };
 
