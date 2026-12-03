@@ -87,6 +87,15 @@ export async function checkAndApplyUpdate() {
   return applyUpdate(reg);
 }
 
+// Спросить service worker, нет ли новой версии, прямо сейчас (не дожидаясь
+// часового опроса). Если есть — появится обычный баннер «Доступна новая версия».
+export function checkForUpdate() {
+  if (!navigator.onLine) return;
+  navigator.serviceWorker?.getRegistration?.()
+    .then((reg) => reg?.update())
+    .catch(() => {});
+}
+
 // Принудительное обновление (кнопка в настройках): на случай, когда баннер не
 // появляется или приложение застряло на старой версии. Снимаем service worker
 // и чистим Cache Storage, затем грузим страницу из сети в обход HTTP-кэша —

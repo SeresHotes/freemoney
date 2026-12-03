@@ -4,6 +4,7 @@ import { AuthError } from '../api/sheets';
 import { initSpreadsheet, findExistingSpreadsheets } from '../api/store';
 import { syncNow } from '../api/sync';
 import { DataTooNewError } from '../api/dataVersion';
+import { checkForUpdate } from '../components/UpdatePrompt';
 import {
   createLocalBackend, initLocalStore, requestPersistentStorage,
   prepareWalletKeyMigration, hasPreSyncBackup, restorePreSyncBackup,
@@ -61,11 +62,12 @@ export function AppProvider({ children }) {
   const [syncStatus, setSyncStatus] = useState('disabled');
   const [lastSyncAt, setLastSyncAt] = useState(Number(localStorage.getItem(LS_LAST_SYNC)) || null);
   const [syncError, setSyncError] = useState(null);
-  // Данные новее приложения (DataTooNewError): пока не обновимся — блокирующий
-  // экран. syncBlockedRef — пользователь решил работать без синхронизации до
-  // перезапуска (таблицу, которая новее приложения, не трогаем).
+  // Локальные данные новее приложения (DataTooNewError при открытии хранилища):
+  // показывать нечего — экран «Нужно обновить приложение». Таблица новее —
+  // это лишь ошибка синхронизации (см. doSync), приложение работает дальше.
   const [dataTooNew, setDataTooNew] = useState(null);
-  const syncBlockedRef = useRef(false);
+  // Синхронизация остановлена, потому что таблица новее приложения.
+  const [syncNeedsUpdate, setSyncNeedsUpdate] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   // Вошли в Google, но таблица ещё не выбрана — нужно показать выбор таблицы
   // (в т.ч. после возврата из редиректа входа в backend-режиме).
@@ -147,11 +149,11 @@ export function AppProvider({ children }) {
   const doSync = useCallback(async () => {
     const id = spreadsheetIdRef.current;
     if (!syncEnabledRef.current || !id || !IS_CLIENT_ID_CONFIGURED) return;
-    if (syncBlockedRef.current) return;
     if (syncingRef.current) { rerunRef.current = true; return; }
     syncingRef.current = true;
     setSyncStatus('syncing');
     setSyncError(null);
+    setSyncNeedsUpdate(false);
     try {
       await ensureToken();
       const res = await syncNow(id);
@@ -163,8 +165,16 @@ export function AppProvider({ children }) {
       setSyncStatus('idle');
     } catch (err) {
       if (err instanceof DataTooNewError) {
-        setDataTooNew(err);
-        setSyncError('Google-таблица новее приложения — обновите приложение.');
+        // Таблицу обновила более новая версия приложения: из неё ничего не читаем
+        // и в неё не пишем, локальные данные работают как обычно. Сразу проверяем,
+        // нет ли новой версии — если есть, внизу появится плашка «Обновить».
+        setSyncError(
+          `Синхронизация остановлена: Google-таблицу обновила более новая версия приложения ` +
+          `(версия данных ${err.found}, это приложение — до ${err.supported}). ` +
+          'Обновите приложение — плашкой «Доступна новая версия» внизу или кнопкой ниже.',
+        );
+        setSyncNeedsUpdate(true);
+        checkForUpdate();
       } else if (err instanceof AuthError || /session|token|no_session/i.test(err?.message || '')) {
         setNeedsSignIn(true);
         setSyncError('Нужен вход в Google, чтобы синхронизировать.');
@@ -917,17 +927,9 @@ export function AppProvider({ children }) {
     [track, loadData, scheduleSync],
   );
 
-  // Таблица новее приложения, а обновиться не вышло — работать дальше только
-  // локально (до перезапуска синхронизация не запускается).
-  const continueWithoutSync = useCallback(() => {
-    syncBlockedRef.current = true;
-    setDataTooNew(null);
-    setSyncStatus('error');
-  }, []);
-
   const value = {
     dataTooNew,
-    continueWithoutSync,
+    syncNeedsUpdate,
     status,
     mode,
     categories,

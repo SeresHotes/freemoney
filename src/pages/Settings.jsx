@@ -51,7 +51,7 @@ const SYNC_STATUS_TEXT = {
 // Секция «Синхронизация с Google» — включение/выключение, выбор таблицы, статус.
 function SyncSection() {
   const {
-    mode, syncEnabled, syncStatus, lastSyncAt, syncError, needsSignIn, isClientConfigured,
+    mode, syncEnabled, syncStatus, lastSyncAt, syncError, syncNeedsUpdate, needsSignIn, isClientConfigured,
     syncSetup, clearSyncSetup, hasBackup, restoreLocalBackup,
     beginSync, listSyncSheets, createSyncSheet, connectSyncSheet, disableSync, disconnectSync,
     syncNow,
@@ -260,6 +260,7 @@ function SyncSection() {
             </button>
           )}
           {syncError && <p className="form-error">{syncError}</p>}
+          {syncNeedsUpdate && <ForceUpdateButton />}
           <div className="settings-actions" style={{ marginTop: '0.75rem' }}>
             <button className="btn btn--block" onClick={disableSync} disabled={busy}>Выключить</button>
             <button className="btn btn--block" onClick={disconnectSync} disabled={busy}>Отвязать таблицу</button>

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { forceUpdate } from './UpdatePrompt';
 
-// Блокирующий экран: данные новее приложения (DataTooNewError). Сразу пробуем
+// Экран для ЛОКАЛЬНЫХ данных новее приложения (DataTooNewError при открытии
+// хранилища — открыли старую версию на данных более новой): показать нечего,
+// пока не обновимся. Таблица новее — не сюда: это ошибка синхронизации. Сразу пробуем
 // подтянуть новую версию (forceUpdate — без SW-кэша, из сети). Если после
 // перезагрузки данные всё ещё новее — значит, новой версии на этом канале пока
 // нет или нет сети: показываем ошибку, без бесконечных перезагрузок (одна
@@ -10,7 +12,7 @@ import { forceUpdate } from './UpdatePrompt';
 const attemptKey = (err) => `freemoney:dataTooNew:${err.source}:${err.found ?? 'unknown'}`;
 
 export default function DataTooNewScreen() {
-  const { dataTooNew: err, continueWithoutSync } = useApp();
+  const { dataTooNew: err } = useApp();
   const [state, setState] = useState('checking'); // checking | updating | failed | offline
 
   useEffect(() => {
@@ -49,11 +51,6 @@ export default function DataTooNewScreen() {
             <button type="button" className="btn btn--block btn--primary" onClick={retry}>
               🔄 Обновить принудительно
             </button>
-            {err.source === 'sheet' && (
-              <button type="button" className="btn btn--block" onClick={continueWithoutSync}>
-                Продолжить без синхронизации
-              </button>
-            )}
           </>
         )}
       </div>
