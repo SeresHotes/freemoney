@@ -27,24 +27,25 @@ export default function CategorySheet({ cat, insight, period, title, formatValue
         <strong className="cat-sheet__sum">{formatValue(total)}</strong>
       </div>
       {note && <div className="muted cat-sheet__note">{note}</div>}
-      <div className="cat-sheet__body">
-        {bars.length > 1 && (
-          <div className="cat-sheet__bars">
-            {bars.map((b) => (
-              <button
-                key={b.key}
-                className={`cat-sheet__col${b.selected ? ' is-selected' : ''}`}
-                aria-pressed={b.selected}
-                onClick={() => onPick(b.key === at ? '' : b.key)}
-              >
-                <span>{compactNumber(b.value)}</span>
-                <span className="cat-sheet__bar" style={{ height: `${Math.max(2, (Math.max(0, b.value) / max) * 64)}px`, background: color }} />
-                <span>{period === 'month' ? monthLabel(b.key).slice(0, 3) : b.key}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {ops.length > 0 && <div className="muted cat-sheet__title">Операции, сначала крупные</div>}
+      {bars.length > 1 && (
+        <div className="cat-sheet__bars">
+          {bars.map((b) => (
+            <button
+              key={b.key}
+              className={`cat-sheet__col${b.selected ? ' is-selected' : ''}`}
+              aria-pressed={b.selected}
+              onClick={() => onPick(b.key === at ? '' : b.key)}
+            >
+              <span>{compactNumber(b.value)}</span>
+              <span className="cat-sheet__bar" style={{ height: `${Math.max(2, (Math.max(0, b.value) / max) * 64)}px`, background: color }} />
+              <span>{period === 'month' ? monthLabel(b.key).slice(0, 3) : b.key}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {ops.length > 0 && <div className="muted cat-sheet__title">Операции, сначала крупные</div>}
+      {/* прокручиваются только операции; другой столбик — список с начала */}
+      <div className="cat-sheet__body" key={at}>
         <div className="cat-sheet__ops" style={{ minHeight: `${rows * 2.75}rem` }}>
           {ops.length === 0 && <p className="muted">Операций нет</p>}
           {ops.map(({ t, value }) => (

@@ -11,8 +11,9 @@ import CategoryIcon from './CategoryIcon';
 // кольца) — utils/ringLayout.js.
 // Касание сегмента/подписи — пока палец держится, категория подсвечена, а в
 // центре вместо итогов месяца только её сумма; короткий тап — onSelect(item);
-// сдвиг в первые HOLD_MS — свайп месяца, дольше — удержание.
-// Удержал и довёл палец до центра, отпустил там — onDetails(item) (кроме
+// задержки нет, подсветка сразу ходит за пальцем. Быстрое смахивание (FLICK_MS),
+// закончившееся не в центре, — свайп месяца.
+// Довёл палец до центра и отпустил там — onDetails(item) (кроме
 // «Другого»); отпустил в другом месте — ничего. Тап по центру — onCenterTap().
 // data: все категории [{ name, value, icon, color? }]; мелкие, которым не нашлось
 // места рядом с сектором, кольцо само собирает в сектор «Другое» (other: true),
@@ -24,7 +25,7 @@ const NAME_FS = 11;
 const PCT_FS = 12.5;
 const RING_PCT_FS = 12; // процент на сегменте
 const HELD_GROW = 5; // px: на сколько выдвигается наружу зажатый сегмент
-const HOLD_MS = 200; // столько без движения — удержание: дальше сдвиг уже не свайп
+const FLICK_MS = 250; // сдвинул и отпустил быстрее (не в центре) — это свайп месяца
 const TAP_MS = 400; // отпустил раньше и не сдвигал — тап
 const LONG_PRESS_SLOP = 10; // px: сдвиг пальца больше — это свайп, не нажатие
 
@@ -170,14 +171,13 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
   const onRing = useMemo(() => new Map(g ? g.slices.map((s) => [s.name, ringPercent(s, g)]) : []), [g]);
 
   // Касание сегмента/подписи: сразу подсвечивает категорию и показывает в
-  // центре только её сумму — пока палец держится. Первые HOLD_MS решают, что это:
-  // палец сдвинулся — свайп (подсветка снимается, месяц листает Home); нет —
-  // удержание: подсветка ходит за пальцем по категориям, свайпа месяца нет.
-  // Отпустил раньше TAP_MS, ни разу не сдвинув, — тап, onSelect (новый расход).
+  // центре её сумму — пока палец держится; подсветка ходит за пальцем. Что это
+  // было, решается при отпускании: в центре — подробности; быстро сдвинул —
+  // свайп, месяц листает Home; быстро и без сдвига — тап, onSelect (новый расход).
   const [held, setHeld] = useState(null);
-  // ход удержания: null — ещё не удержание, 'ring' — палец на кольце, 'center' — в центре
+  // где палец: null — не касаются, 'ring' — палец на кольце, 'center' — в центре
   const [holdAt, setHoldAt] = useState(null);
-  const pressRef = useRef(null); // { s, at, x, y, moved, name, toCenter, inside, mode: 'pending'|'hold'|'swipe', timer, cleanup }
+  const pressRef = useRef(null); // { s, at, x, y, moved, name, toCenter, inside, cleanup }
   const holdTouch = useRef(false); // текущее касание — удержание: его touchend не до Home
   // категория кольца по имени: подпись (в т.ч. отвязанная) или сегмент
   const itemByName = (name) => (g && name
@@ -188,16 +188,18 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
     const p = pressRef.current;
     pressRef.current = null;
     if (!p) return;
-    clearTimeout(p.timer);
     p.cleanup();
     setHeld(null);
     setHoldAt(null);
+    const ms = Date.now() - p.at;
+    // touchend приходит после pointerup: до Home доходит только смахивание
+    holdTouch.current = p.inside || !p.moved || ms >= FLICK_MS;
     if (select && p.inside) {
       const item = itemByName(p.name);
       if (item && !item.other) onDetails?.(item);
       return;
     }
-    if (select && p.mode !== 'swipe' && !p.moved && Date.now() - p.at < TAP_MS) onSelect?.(p.s);
+    if (select && !p.moved && ms < TAP_MS) onSelect?.(p.s);
   };
   const endRef = useRef(endPress);
   endRef.current = endPress;
@@ -208,17 +210,9 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
     holdTouch.current = false;
     const onMove = (ev) => {
       const p = pressRef.current;
-      if (!p || p.mode === 'swipe') return;
-      const far = Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > LONG_PRESS_SLOP;
-      if (p.mode === 'pending') {
-        if (far) {
-          p.mode = 'swipe';
-          clearTimeout(p.timer);
-          setHeld(null);
-        }
-        return;
-      }
-      if (far) p.moved = true;
+      if (!p) return;
+      if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > LONG_PRESS_SLOP) p.moved = true;
+      if (!p.moved) return; // палец дрогнул — ещё тап
       // центр: категория остаётся последней, что была под пальцем
       const layout = gRef.current;
       const box = ref.current?.getBoundingClientRect();
@@ -242,7 +236,10 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
       }
     };
     // отпускание где угодно (палец мог съехать с сегмента) — вернуть итоги
-    const onUp = () => endRef.current(true);
+    const onUp = (ev) => {
+      onMove(ev); // при быстром движении последняя точка бывает только здесь
+      endRef.current(true);
+    };
     const onCancel = () => endRef.current(false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -252,15 +249,9 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
     };
-    const timer = setTimeout(() => {
-      const p = pressRef.current;
-      if (p?.mode !== 'pending') return;
-      p.mode = 'hold';
-      setHoldAt('ring');
-      holdTouch.current = true;
-    }, HOLD_MS);
-    pressRef.current = { s, at: Date.now(), x: e.clientX, y: e.clientY, moved: false, name: s.name, toCenter: true, inside: false, mode: 'pending', timer, cleanup };
+    pressRef.current = { s, at: Date.now(), x: e.clientX, y: e.clientY, moved: false, name: s.name, toCenter: true, inside: false, cleanup };
     setHeld(s.name);
+    setHoldAt('ring');
   };
   const pressProps = (s) => ({ 'data-cat': s.name, onPointerDown: (e) => startPress(e, s) });
 
