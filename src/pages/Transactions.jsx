@@ -205,13 +205,11 @@ export default function Transactions() {
     const positive = t.amount >= 0;
     const cat = interest || adjust ? null : catByName.get(t.category);
     const icon = interest ? '📈' : adjust ? '⚖️' : cat?.icon || DEFAULT_ICON;
-    // Возврат расхода (> 0) и сторно дохода (< 0) — помечаем, чтобы «+» у
-    // расхода не путался с доходом.
-    const reversed = (t.type === 'expense' && t.amount > 0) || (t.type === 'income' && t.amount < 0);
+    // Расход с плюсом — возврат: помечаем, чтобы «+» не путался с доходом.
+    const refund = t.type === 'expense' && t.amount > 0;
     const title = interest
       ? (t.rate != null ? `Проценты · ${t.rate}%` : 'Проценты')
-      : adjust ? 'Корректировка'
-        : `${t.category || 'Без категории'}${reversed ? (t.type === 'expense' ? ' · возврат' : ' · сторно') : ''}`;
+      : adjust ? 'Корректировка' : `${t.category || 'Без категории'}${refund ? ' · возврат' : ''}`;
     return (
       <SwipeRow key={t.id} className="tx-item tx-item--clickable" onClick={() => navigate(`/edit/${t.id}`)} actions={deleteAction(t)} full>
         <CategoryIcon icon={icon} color={cat?.color} className="tx-item__cat-icon" />

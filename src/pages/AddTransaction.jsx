@@ -30,13 +30,14 @@ export default function AddTransaction() {
   // 'expense' | 'income' — переключается прямо в форме (в т.ч. при правке).
   const [type, setType] = useState(() => (editing ? editingTx?.type : params.type));
   const isExpense = type === 'expense';
-  // Обратная операция своего вида: возврат расхода (деньги пришли на кошелёк,
-  // расходы уменьшаются) или сторно дохода (деньги ушли, доходы уменьшаются).
-  // В сторе это знак amount: обычный расход < 0, возврат > 0; доход — наоборот.
-  const [reverse, setReverse] = useState(() => Boolean(editingTx) && (
+  // Минус в начале суммы — операция уменьшает итог своего вида: расход с
+  // минусом — возврат/компенсация (деньги пришли на кошелёк), доход с минусом —
+  // деньги ушли. Поля курса работают с величиной, знак живёт отдельно: neg —
+  // текст введённого префикса («−», «-»), чтобы поле показывало ровно набранное.
+  const [neg, setNeg] = useState(() => (editingTx && (
     editingTx.type === 'expense' ? editingTx.amount > 0 : editingTx.amount < 0
-  ));
-  const moneyIn = isExpense === reverse; // возврат расхода или обычный доход
+  ) ? '−' : ''));
+  const moneyIn = isExpense === Boolean(neg); // возврат расхода или обычный доход
 
   const activeWallets = useMemo(() => wallets.filter((w) => !w.archived), [wallets]);
   const currencyOf = (name) => wallets.find((w) => w.name === name)?.currency || '';
@@ -102,7 +103,6 @@ export default function AddTransaction() {
   const changeType = (next) => {
     if (next === type) return;
     setType(next);
-    setReverse(false);
     // Категория другого типа к новому не подходит — выбрать заново.
     const cat = categories.find((c) => c.name === category);
     if (cat && cat.kind !== next && cat.kind !== 'both') setCategory('');
@@ -193,7 +193,12 @@ export default function AddTransaction() {
   });
   const { amounts, edit, calcClass, calcHint, focusProps } = rf;
   const amount = amounts.out;
-  const setAmount = edit('out');
+  const setMagnitude = edit('out');
+  const setAmount = (text) => {
+    const m = String(text ?? '').match(/^\s*[-−–—]\s*/);
+    setNeg(m ? m[0] : '');
+    setMagnitude(m ? text.slice(m[0].length) : text);
+  };
 
   // Быстрые суммы: весь баланс кошелька — в валюте кошелька и (по курсу формы,
   // пока его нет — по рыночному) в валюте ввода.
@@ -292,7 +297,7 @@ export default function AddTransaction() {
     setFormError(null);
     if (!walletId) { setFormError('Выберите кошелёк'); return; }
     const value = parsePositive(amount);
-    if (!value) { setFormError('Введите сумму больше нуля'); return; }
+    if (!value) { setFormError('Введите сумму'); return; }
     if (!category) { setFormError('Выберите категорию'); return; }
 
     let finalAmount = value;
@@ -310,8 +315,8 @@ export default function AddTransaction() {
       origCurrency = entryCurrency;
     }
 
-    // amount — знаковый вклад в баланс: обычный расход < 0, возврат > 0; обычный
-    // доход > 0, сторно < 0. При кросс-валютной операции всегда пишем курс
+    // amount — знаковый вклад в баланс: обычный расход < 0, с минусом (возврат) > 0;
+    // обычный доход > 0, с минусом < 0. При кросс-валютной операции всегда пишем курс
     // rate = сумма в валюте кошелька / сумма в валюте ввода.
     const finalSigned = moneyIn ? finalAmount : -finalAmount;
     const rate = origAmount ? finalAmount / origAmount : null;
@@ -348,7 +353,7 @@ export default function AddTransaction() {
     <div className="page">
       <header className="page__header page__header--with-back">
         <BackButton />
-        <h1>{editing ? 'Редактировать' : isExpense ? (reverse ? 'Возврат расхода' : 'Новый расход') : (reverse ? 'Сторно дохода' : 'Новый доход')}</h1>
+        <h1>{editing ? 'Редактировать' : isExpense ? 'Новый расход' : 'Новый доход'}</h1>
       </header>
 
       {typeTemplates.length > 0 && (
@@ -376,17 +381,6 @@ export default function AddTransaction() {
             </button>
           ))}
         </div>
-        <label className="tpl-save__row reverse-toggle">
-          <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} />
-          <span>
-            {isExpense ? 'Возврат расхода' : 'Сторно дохода'}
-            <span className="muted hint reverse-toggle__hint">
-              {isExpense
-                ? ' — деньги вернулись на кошелёк, расходы категории уменьшатся (возврат покупки, компенсация)'
-                : ' — деньги ушли с кошелька, доходы категории уменьшатся (вернул лишнее, удержание)'}
-            </span>
-          </span>
-        </label>
 
         <label className="field">
           <span className="field__label">Кошелёк</span>
@@ -399,7 +393,7 @@ export default function AddTransaction() {
           <span className="field__label">Сумма{calcHint('out')}</span>
           <AmountInput
             className={`field__input field__input--amount${calcClass('out')}`}
-            value={amount}
+            value={neg + amount}
             onChange={setAmount}
             {...focusProps('out')}
             autoFocus={!editing}

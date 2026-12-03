@@ -11,7 +11,7 @@ describe('signedDelta', () => {
     expect(signedDelta({ type: 'adjust', amount: 5 })).toBe(5);
     expect(signedDelta({ type: 'interest', amount: -3 })).toBe(-3);
   });
-  it('возврат расхода и сторно дохода — со своим знаком', () => {
+  it('расход с плюсом (возврат) и доход с минусом — со своим знаком', () => {
     expect(signedDelta({ type: 'expense', amount: 30 })).toBe(30);
     expect(signedDelta({ type: 'income', amount: -40 })).toBe(-40);
   });
@@ -42,12 +42,12 @@ describe('walletBalance', () => {
     ];
     expect(walletBalance(legacy, 'A')).toBe(100 - 20);
   });
-  it('возврат расхода пополняет кошелёк, сторно дохода — уменьшает', () => {
+  it('возврат расхода пополняет кошелёк, доход с минусом — уменьшает', () => {
     const txs = [
       { wallet: 'A', type: 'expense', amount: -240 },
       { wallet: 'A', type: 'expense', amount: 240 },   // компенсация
       { wallet: 'A', type: 'income', amount: 1000 },
-      { wallet: 'A', type: 'income', amount: -100 },   // сторно
+      { wallet: 'A', type: 'income', amount: -100 },   // доход с минусом
     ];
     expect(walletBalance(txs, 'A')).toBe(900);
   });
@@ -72,7 +72,7 @@ describe('flowValue / totalsByCategory', () => {
     expect(flowValue({ type: 'expense' }, -30)).toBe(30);
     expect(flowValue({ type: 'expense' }, 30)).toBe(-30); // возврат уменьшает расходы
     expect(flowValue({ type: 'income' }, 40)).toBe(40);
-    expect(flowValue({ type: 'income' }, -40)).toBe(-40); // сторно уменьшает доходы
+    expect(flowValue({ type: 'income' }, -40)).toBe(-40); // доход с минусом уменьшает доходы
     expect(flowValue({ type: 'expense' }, null)).toBeNull();
   });
   it('возврат уменьшает категорию; полностью возвращённая выпадает из разбивки', () => {

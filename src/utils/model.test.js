@@ -31,11 +31,11 @@ describe('signedAmount', () => {
     expect(signedAmount('adjust', -7)).toBe(-7);
     expect(signedAmount('interest', -3)).toBe(-3);
   });
-  it('у расхода и дохода знак свободный: возврат и сторно сохраняются', () => {
+  it('у расхода и дохода знак свободный: возврат и доход с минусом сохраняются', () => {
     expect(signedAmount('expense', -100)).toBe(-100);
     expect(signedAmount('expense', 100)).toBe(100); // возврат расхода
     expect(signedAmount('income', 100)).toBe(100);
-    expect(signedAmount('income', -100)).toBe(-100); // сторно дохода
+    expect(signedAmount('income', -100)).toBe(-100); // доход с минусом
   });
 });
 

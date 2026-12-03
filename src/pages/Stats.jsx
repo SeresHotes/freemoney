@@ -95,7 +95,7 @@ export default function Stats() {
   const singleWallet = wals.length === 1 ? activeWallets.find((w) => w.name === wals[0]) : null;
   const displayCurrency = singleWallet ? singleWallet.currency : baseCurrency;
   // Вклад операции в итог своего вида: расход — со знаком «расходов» (возврат
-  // уменьшает), доход — «доходов» (сторно уменьшает). Вид разводится по типу.
+  // уменьшает), доход — «доходов» (с минусом уменьшает). Вид разводится по типу.
   const toDisplay = (t) => flowValue(t, singleWallet ? t.amount : txAmountInBase(t, toBase, baseCurrency));
 
   // Все операции, попадающие под фильтры и выбранный диапазон дат.
