@@ -2,6 +2,7 @@
 
 import { toCsv, parseCsv, downloadFile } from '../utils/csv';
 import { newId } from '../utils/format';
+import { legacySignedAmount } from '../utils/model';
 
 const TX_COLUMNS = ['id', 'date', 'type', 'amount', 'category', 'note', 'tags'];
 const CAT_COLUMNS = ['name', 'kind', 'archived', 'icon', 'color'];
@@ -42,9 +43,15 @@ export async function importTransactionsCsv(text, backend, existingTransactions)
   const idx = headerIndex(rows[0], TX_COLUMNS);
   const existingIds = new Set(existingTransactions.map((t) => t.id));
   let added = 0;
+  // Старые выгрузки писали расход положительной суммой, новые — знаковой (возврат
+  // расхода > 0). Нет ни одного отрицательного расхода — файл старого формата:
+  // знак берём из типа.
+  const num = (row) => Number(String(row[idx.amount] ?? '').replace(',', '.'));
+  const legacy = !rows.slice(1).some((r) => r[idx.type] !== 'income' && num(r) < 0);
 
   for (const row of rows.slice(1)) {
-    const amount = Number(String(row[idx.amount] ?? '').replace(',', '.'));
+    const type = row[idx.type] === 'income' ? 'income' : 'expense';
+    const amount = legacy ? legacySignedAmount(type, num(row)) : num(row);
     if (!amount) continue;
     const id = (idx.id >= 0 && row[idx.id]) || newId();
     if (existingIds.has(id)) continue;
@@ -55,7 +62,7 @@ export async function importTransactionsCsv(text, backend, existingTransactions)
     await backend.addTransaction({
       id,
       date: (idx.date >= 0 && row[idx.date]) || '',
-      type: row[idx.type] === 'income' ? 'income' : 'expense',
+      type,
       amount,
       category: (idx.category >= 0 && row[idx.category]) || '',
       note: (idx.note >= 0 && row[idx.note]) || '',

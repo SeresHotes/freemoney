@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { monthLabel, dayLabel, compactNumber, rangeLabel } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
 import {
-  isIncome, isExpense, matchesFilters, txAmountInBase,
+  isIncome, isExpense, matchesFilters, txAmountInBase, flowValue,
   buildCategoryTimeSeries, totalsByCategory,
 } from '../utils/finance';
 import { useBaseRates } from '../hooks/useBaseRates';
@@ -94,12 +94,9 @@ export default function Stats() {
 
   const singleWallet = wals.length === 1 ? activeWallets.find((w) => w.name === wals[0]) : null;
   const displayCurrency = singleWallet ? singleWallet.currency : baseCurrency;
-  // Для сумм и графиков нужна ВЕЛИЧИНА (amount теперь знаковый: расход < 0).
-  // Доход/расход разводятся по типу, поэтому по модулю — корректно для всех агрегатов.
-  const toDisplay = (t) => {
-    const v = singleWallet ? t.amount : txAmountInBase(t, toBase, baseCurrency);
-    return v == null ? null : Math.abs(v);
-  };
+  // Вклад операции в итог своего вида: расход — со знаком «расходов» (возврат
+  // уменьшает), доход — «доходов» (с минусом уменьшает). Вид разводится по типу.
+  const toDisplay = (t) => flowValue(t, singleWallet ? t.amount : txAmountInBase(t, toBase, baseCurrency));
 
   // Все операции, попадающие под фильтры и выбранный диапазон дат.
   const scoped = useMemo(

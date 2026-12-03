@@ -9,9 +9,9 @@
 import { DEFAULT_CATEGORIES, DEFAULT_ICON } from './defaults';
 import { DEFAULT_BASE_CURRENCY } from '../config';
 import { newId, nowStamp } from '../utils/format';
-import { normalizeTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
+import { normalizeTx, normalizeLegacyTx, normalizeArchivable, duplicateCategoryIds } from '../utils/model';
 import { hydrateExtra } from './store';
-import { DATA_VERSION, DataTooNewError, checkDataVersion } from './dataVersion';
+import { DATA_VERSION, FREE_SIGN_DATA_VERSION, DataTooNewError, checkDataVersion } from './dataVersion';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
 
 const DB_NAME = 'freemoney';
@@ -456,6 +456,19 @@ export function createLocalBackend() {
           let next = hydrateExtra(entity, r);
           if (next.updatedAt == null || next.updatedAt > stamp) next = { ...next, updatedAt: stamp };
           if (next !== r) await reqToPromise(s.put(next));
+        }
+      }
+      // Данные до свободного знака расхода/дохода (версия < 2): расход мог
+      // храниться положительным — до сих пор знак чинило чтение, теперь
+      // положительный расход — это возврат. Приводим знак по типу разово (версия
+      // ниже поднимется) и сохраняем. updatedAt не трогаем: по содержимому запись
+      // совпадает с тем, что видела синхронизация (через прежнюю нормализацию).
+      if ((Number(stored?.value) || 0) < FREE_SIGN_DATA_VERSION) {
+        const txs = await getAll(db, STORE_TX);
+        const s = store(db, STORE_TX, 'readwrite');
+        for (const r of txs) {
+          const next = normalizeLegacyTx(r);
+          if (next.amount !== r.amount || next.type !== r.type) await reqToPromise(s.put(next));
         }
       }
       // Чистка задвоенных дефолтных категорий (баг двойного посева).

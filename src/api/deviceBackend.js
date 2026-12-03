@@ -6,9 +6,9 @@ import { DEFAULT_CATEGORIES, DEFAULT_ICON } from './defaults';
 import { DEFAULT_BASE_CURRENCY } from '../config';
 import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
-import { normalizeTx } from '../utils/model';
+import { normalizeTx, normalizeLegacyTx } from '../utils/model';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
-import { DATA_VERSION, checkDataVersion } from './dataVersion';
+import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
 const encArch = (v) => (v ? '1' : '');
@@ -163,6 +163,13 @@ export function createDeviceBackend() {
         await saveWallets(migrated);
         const txs = await loadTx();
         await saveTx(txs.map((t) => ({ ...t, wallet: idToName.get(t.wallet) || t.wallet })));
+      }
+      // Данные до свободного знака расхода/дохода (версия < 2) — знак по типу,
+      // разово (см. localBackend.ensureSchema).
+      if (stored < FREE_SIGN_DATA_VERSION) {
+        const txs = await loadTx();
+        const fixed = txs.map(normalizeLegacyTx);
+        if (fixed.some((t, i) => t.amount !== txs[i].amount)) await saveTx(fixed);
       }
       await stamp();
     },

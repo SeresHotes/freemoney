@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { monthKey, monthLabel, shiftMonth, todayIso } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
-import { walletBalance, isIncome, isExpense, txAmountInBase } from '../utils/finance';
+import { walletBalance, isIncome, isExpense, txAmountInBase, flowValue } from '../utils/finance';
 import { useNetWorth } from '../hooks/useNetWorth';
 import { IS_DEV_CHANNEL } from '../config';
 import CategoryRing from '../components/CategoryRing';
@@ -140,20 +140,23 @@ export default function Home() {
       // Курса нет (ещё не загружен / офлайн без кэша) — операция не попадает в
       // суммы; не молча: под кольцом будет пометка.
       if (inBase == null) { skipped = true; continue; }
-      // amount знаковый (расход < 0); в суммах доход/расход показываем величину.
-      const mag = Math.abs(inBase);
-      if (isIncome(t)) inc += mag;
+      // Вклад в итог своего вида: возврат расхода уменьшает расходы, доход с
+      // минусом — доходы (знак суммы у расхода/дохода свободный).
+      const flow = flowValue(t, inBase);
+      if (isIncome(t)) inc += flow;
       else if (isExpense(t)) {
-        exp += mag;
+        exp += flow;
         const cat = t.category || 'Без категории';
-        catMap.set(cat, (catMap.get(cat) || 0) + mag);
+        catMap.set(cat, (catMap.get(cat) || 0) + flow);
       }
     }
     const catOf = new Map(categories.map((c) => [c.name, c]));
     // все категории — что не поместится рядом со своим сектором, кольцо само
     // соберёт в «Другое»; цвет — свой у категории (у «Без категории» его нет —
     // его раздаст кольцо)
-    const cats = [...catMap.entries()].map(([name, value]) => ({
+    // На кольце — только категории с расходом: целиком «вернувшаяся» категория
+    // (возвраты ≥ трат) сектора не даёт.
+    const cats = [...catMap.entries()].filter(([, value]) => value > 0.005).map(([name, value]) => ({
       name, value, icon: catOf.get(name)?.icon || DEFAULT_ICON, color: catOf.get(name)?.color || '',
     }));
     return { income: inc, expense: exp, byCategory: cats, skipped };

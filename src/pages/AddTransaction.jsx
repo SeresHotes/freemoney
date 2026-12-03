@@ -30,6 +30,14 @@ export default function AddTransaction() {
   // 'expense' | 'income' — переключается прямо в форме (в т.ч. при правке).
   const [type, setType] = useState(() => (editing ? editingTx?.type : params.type));
   const isExpense = type === 'expense';
+  // Минус в начале суммы — операция уменьшает итог своего вида: расход с
+  // минусом — возврат/компенсация (деньги пришли на кошелёк), доход с минусом —
+  // деньги ушли. Поля курса работают с величиной, знак живёт отдельно: neg —
+  // текст введённого префикса («−», «-»), чтобы поле показывало ровно набранное.
+  const [neg, setNeg] = useState(() => (editingTx && (
+    editingTx.type === 'expense' ? editingTx.amount > 0 : editingTx.amount < 0
+  ) ? '−' : ''));
+  const moneyIn = isExpense === Boolean(neg); // возврат расхода или обычный доход
 
   const activeWallets = useMemo(() => wallets.filter((w) => !w.archived), [wallets]);
   const currencyOf = (name) => wallets.find((w) => w.name === name)?.currency || '';
@@ -185,7 +193,12 @@ export default function AddTransaction() {
   });
   const { amounts, edit, calcClass, calcHint, focusProps } = rf;
   const amount = amounts.out;
-  const setAmount = edit('out');
+  const setMagnitude = edit('out');
+  const setAmount = (text) => {
+    const m = String(text ?? '').match(/^\s*[-−–—]\s*/);
+    setNeg(m ? m[0] : '');
+    setMagnitude(m ? text.slice(m[0].length) : text);
+  };
 
   // Быстрые суммы: весь баланс кошелька — в валюте кошелька и (по курсу формы,
   // пока его нет — по рыночному) в валюте ввода.
@@ -284,7 +297,7 @@ export default function AddTransaction() {
     setFormError(null);
     if (!walletId) { setFormError('Выберите кошелёк'); return; }
     const value = parsePositive(amount);
-    if (!value) { setFormError('Введите сумму больше нуля'); return; }
+    if (!value) { setFormError('Введите сумму'); return; }
     if (!category) { setFormError('Выберите категорию'); return; }
 
     let finalAmount = value;
@@ -302,9 +315,10 @@ export default function AddTransaction() {
       origCurrency = entryCurrency;
     }
 
-    // amount знаковый: расход < 0, доход > 0. При кросс-валютной операции всегда
-    // пишем курс rate = сумма в валюте кошелька / сумма в валюте ввода.
-    const finalSigned = type === 'expense' ? -finalAmount : finalAmount;
+    // amount — знаковый вклад в баланс: обычный расход < 0, с минусом (возврат) > 0;
+    // обычный доход > 0, с минусом < 0. При кросс-валютной операции всегда пишем курс
+    // rate = сумма в валюте кошелька / сумма в валюте ввода.
+    const finalSigned = moneyIn ? finalAmount : -finalAmount;
     const rate = origAmount ? finalAmount / origAmount : null;
     const tx = {
       id: editingTx?.id || newId(),
@@ -379,7 +393,7 @@ export default function AddTransaction() {
           <span className="field__label">Сумма{calcHint('out')}</span>
           <AmountInput
             className={`field__input field__input--amount${calcClass('out')}`}
-            value={amount}
+            value={neg + amount}
             onChange={setAmount}
             {...focusProps('out')}
             autoFocus={!editing}
@@ -397,7 +411,7 @@ export default function AddTransaction() {
         {crossCurrency && (
           <label className="field">
             <span className="field__label">
-              {isExpense ? 'Списать с кошелька' : 'Зачислить на кошелёк'}, {walletCurrency}{calcHint('in')}
+              {moneyIn ? 'Зачислить на кошелёк' : 'Списать с кошелька'}, {walletCurrency}{calcHint('in')}
             </span>
             <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={balanceInWallet} />
           </label>

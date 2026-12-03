@@ -1,8 +1,8 @@
 // Единая резервная копия: весь набор данных в одном JSON-файле.
 
 import { downloadFile } from '../utils/csv';
-import { isArchived } from '../utils/model';
-import { DATA_VERSION, checkDataVersion } from './dataVersion';
+import { isArchived, normalizeLegacyTx } from '../utils/model';
+import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 const VERSION = 2;
 
@@ -39,6 +39,8 @@ export async function importBackup(text, backend, current) {
   // Файл от более новой версии приложения — не загружаем ни одной записи.
   checkDataVersion(data.dataVersion, 'backup');
   checkDataVersion(data.version, 'backup', VERSION);
+  // Бэкап до свободного знака расхода/дохода — знак приводим по типу.
+  const legacySign = (Number(data.dataVersion) || 0) < FREE_SIGN_DATA_VERSION;
 
   const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, templates: 0 };
 
@@ -101,7 +103,7 @@ export async function importBackup(text, backend, current) {
   const toUpdate = [];
   for (const t of data.transactions || []) {
     // Старые бэкапы хранят объединяющий id под именем transferId — переносим в groupId.
-    const { transferId, ...rest } = t;
+    const { transferId, ...rest } = legacySign ? normalizeLegacyTx(t) : t;
     const tx = { ...rest, groupId: t.groupId ?? transferId ?? '', wallet: oldIdToName.get(t.wallet) || t.wallet };
     if (existingIds.has(t.id)) {
       toUpdate.push(tx);
