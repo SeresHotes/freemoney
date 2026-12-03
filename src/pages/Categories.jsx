@@ -5,7 +5,8 @@ import CategoryIcon from '../components/CategoryIcon';
 import SwipeRow from '../components/SwipeRow';
 import { useApp } from '../context/AppContext';
 
-const KIND_LABELS = { expense: 'Расход', income: 'Доход', both: 'Оба' };
+// Активные категории — группами по виду вместо пометки в каждой строке.
+const KIND_GROUPS = [['expense', 'Расходы'], ['income', 'Доходы'], ['both', 'Расходы и доходы']];
 
 export default function Categories() {
   const { categories, setCategoryArchived, showUndo } = useApp();
@@ -41,27 +42,31 @@ export default function Categories() {
         ➕ Добавить категорию
       </button>
 
-      <section>
-        <h2 className="section-title">Активные ({active.length})</h2>
-        <ul className="cat-list">
-          {active.map((c) => (
-            <SwipeRow
-              key={c.id}
-              className="cat-item cat-item--clickable"
-              onClick={() => edit(c)}
-              actions={[opsAction(c), { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => setArchived(c, true) }]}
-              full
-            >
-              <div className="cat-item__main">
-                <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
-                <span className="cat-item__name">{c.name}</span>
-                <span className={`kind-badge kind-badge--${c.kind}`}>{KIND_LABELS[c.kind]}</span>
-              </div>
-            </SwipeRow>
-          ))}
-        </ul>
-        <p className="muted hint">Нажмите на категорию, чтобы изменить её; смахните влево — «Операции» (список операций по категории) и «В архив».</p>
-      </section>
+      {KIND_GROUPS.map(([kind, title]) => {
+        const list = active.filter((c) => (c.kind || 'both') === kind);
+        if (!list.length) return null;
+        return (
+          <section key={kind}>
+            <h2 className="section-title">{title}</h2>
+            <ul className="cat-list">
+              {list.map((c) => (
+                <SwipeRow
+                  key={c.id}
+                  className="cat-item cat-item--clickable"
+                  onClick={() => edit(c)}
+                  actions={[opsAction(c), { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => setArchived(c, true) }]}
+                  full
+                >
+                  <div className="cat-item__main">
+                    <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
+                    <span className="cat-item__name">{c.name}</span>
+                  </div>
+                </SwipeRow>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       {archived.length > 0 && (
         <section>
@@ -81,7 +86,6 @@ export default function Categories() {
                   <div className="cat-item__main">
                     <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
                     <span className="cat-item__name">{c.name}</span>
-                    <span className={`kind-badge kind-badge--${c.kind}`}>{KIND_LABELS[c.kind]}</span>
                   </div>
                 </SwipeRow>
               ))}
