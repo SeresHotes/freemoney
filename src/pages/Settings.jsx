@@ -430,7 +430,7 @@ export default function Settings() {
     try {
       const text = await file.text();
       const r = await importAll(text);
-      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.templates ? `, шаблонов ${r.templates}` : ''}`);
+      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.deleted ? `, удалено операций ${r.deleted}` : ''}${r.templates ? `, шаблонов ${r.templates}` : ''}`);
     } catch (err) {
       setMessage(err instanceof DataTooNewError
         ? `Файл создан более новой версией приложения (версия данных ${err.found ?? 'новее'}, приложение — до ${err.supported}). Обновите приложение и повторите импорт.`
