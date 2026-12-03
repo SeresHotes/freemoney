@@ -1924,6 +1924,58 @@ code {
   font-size: 0.75rem;
   margin-top: 0.25rem;
 }
+
+/* --- График баланса («Кошельки») ------------------------------------------ */
+.balance-history__chart {
+  margin-top: 0.25rem;
+  /* Палец вбок ведёт по графику, вверх-вниз — прокручивает страницу. */
+  touch-action: pan-y;
+}
+.balance-history__spans {
+  margin-top: 0.5rem;
+  background: var(--bg);
+}
+.balance-history__spans .seg__btn {
+  padding: 0.4rem;
+}
+.sparkline {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+/* Длинное название переносится, бейджи уходят под него; суммы одной ширины —
+   чтобы мини-линии стояли столбиком. */
+.wallet-row {
+  gap: 0.75rem;
+}
+.wallet-row .cat-item__main {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+}
+.wallet-row .cat-item__name {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.wallet-row .cat-item__right {
+  flex: 0 0 auto;
+  gap: 0.5rem;
+}
+.wallet-row .wallet-balance {
+  min-width: 5.5rem;
+  text-align: right;
+}
+.wallet-chart {
+  overflow-y: auto;
+  text-align: center;
+}
+.wallet-chart__value {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+.wallet-chart .btn {
+  margin-top: 0.75rem;
+}
 .ring__pct-on {
   font-weight: 700;
   pointer-events: none;

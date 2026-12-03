@@ -42,7 +42,7 @@ export async function importBackup(text, backend, current) {
   // Бэкап до свободного знака расхода/дохода — знак приводим по типу.
   const legacySign = (Number(data.dataVersion) || 0) < FREE_SIGN_DATA_VERSION;
 
-  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, templates: 0 };
+  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, deleted: 0, templates: 0 };
 
   // Кошельки — по имени (upsert). Для старых бэкапов (с полем id и t.wallet=id)
   // строим карту old.id → имя, чтобы перевести ссылки операций на имя кошелька.
@@ -98,10 +98,17 @@ export async function importBackup(text, backend, current) {
   // бэкапа (upsert). Так повторный импорт правит уже загруженные операции — напр.,
   // проставляет groupId связанным ногам перевода. Кошелёк: в новых бэкапах t.wallet
   // уже имя, в старых — переводим со старого id на имя.
+  // Операция с deleted: true — удаление: существующая удаляется (tombstone, уедет
+  // в синхронизацию как обычное удаление), отсутствующая пропускается.
   const existingIds = new Set(current.transactions.map((t) => t.id));
   const toAdd = [];
   const toUpdate = [];
+  const toDelete = [];
   for (const t of data.transactions || []) {
+    if (t.deleted === true) {
+      if (existingIds.has(t.id)) { toDelete.push(t.id); existingIds.delete(t.id); }
+      continue;
+    }
     // Старые бэкапы хранят объединяющий id под именем transferId — переносим в groupId.
     const { transferId, ...rest } = legacySign ? normalizeLegacyTx(t) : t;
     const tx = { ...rest, groupId: t.groupId ?? transferId ?? '', wallet: oldIdToName.get(t.wallet) || t.wallet };
@@ -116,7 +123,9 @@ export async function importBackup(text, backend, current) {
   // updateTransaction — корректный upsert во всех бэкендах (localBackend: put,
   // deviceBackend: замена по id), в отличие от addTransactions (в device дописывает).
   for (const tx of toUpdate) await backend.updateTransaction(tx);
+  for (const id of toDelete) await backend.deleteTransaction(id);
   result.transactions = toAdd.length + toUpdate.length;
+  result.deleted = toDelete.length;
 
   // Шаблоны — по id (upsert). В бэкапах до появления шаблонов поля нет.
   for (const t of data.templates || []) {
