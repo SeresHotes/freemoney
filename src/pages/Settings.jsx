@@ -26,11 +26,7 @@ function ForceUpdateButton() {
       <button className="btn btn--block" style={{ marginTop: '0.75rem' }} onClick={onClick} disabled={state === 'busy'}>
         {state === 'busy' ? 'Обновляем…' : '🔄 Обновить принудительно'}
       </button>
-      <p className="muted hint">
-        {state === 'offline'
-          ? 'Нет сети — обновиться сейчас не получится.'
-          : 'Сбрасывает кэш приложения и загружает последнюю версию. Данные не трогаются.'}
-      </p>
+      {state === 'offline' && <p className="muted hint">Нет сети — обновиться сейчас не получится.</p>}
     </>
   );
 }
@@ -132,10 +128,7 @@ function SyncSection() {
     return (
       <section>
         <h2 className="section-title">Синхронизация с Google</h2>
-        <p className="muted">
-          В этой сборке не задан Google OAuth Client ID — синхронизация недоступна.
-          Данные хранятся локально на устройстве. Как настроить — в README.
-        </p>
+        <p className="muted">Недоступна в этой сборке.</p>
       </section>
     );
   }
@@ -147,8 +140,7 @@ function SyncSection() {
       {hasBackup && (
         <div className="gate__section">
           <p className="muted" style={{ marginBottom: '0.5rem' }}>
-            Перед первой синхронизацией сохранён снимок данных этого устройства.
-            Если синхронизация заменила ваши данные — их можно вернуть.
+            Есть снимок данных до первой синхронизации.
           </p>
           <button className="btn btn--block" onClick={handleRestore} disabled={busy}>
             ↩️ Восстановить данные до синхронизации
@@ -159,9 +151,7 @@ function SyncSection() {
       {!syncEnabled && !choosing && (
         <>
           <p className="muted" style={{ marginBottom: '0.5rem' }}>
-            Данные всегда лежат на этом устройстве и работают офлайн. Включите
-            синхронизацию, чтобы держать их ещё и в своей Google Таблице и делить
-            между устройствами.
+            Копия в вашей Google Таблице и общие данные на всех устройствах.
           </p>
           <button className="btn btn--primary btn--block" onClick={handleEnable} disabled={busy}>
             {busy ? 'Вход…' : '☁️ Включить синхронизацию'}
@@ -330,17 +320,13 @@ function TableImportSection() {
     <section>
       <h2 className="section-title">Импорт из таблицы</h2>
       <p className="muted" style={{ marginBottom: '0.5rem' }}>
-        Перенос данных из других приложений или ручной ввод истории. Скачайте шаблон,
-        заполните его в Excel / Google Sheets / Numbers и загрузите обратно. Кошельки,
-        категории и теги создадутся сами, переводы сохранятся. Формат описан в шаблоне
-        на листе «Инструкция».
+        .xlsx или .csv по шаблону, в том числе выгрузка Monefy.
       </p>
       <div className="settings-actions">
         <button className="btn btn--block" onClick={() => fileRef.current?.click()} disabled={busy}>📥 Загрузить файл</button>
         <button className="btn btn--block" onClick={() => downloadTemplateXlsx(baseCurrency)} disabled={busy}>📄 Шаблон .xlsx</button>
       </div>
       <p className="muted" style={{ marginTop: '0.4rem' }}>
-        Подходят .xlsx и .csv, в том числе выгрузка Monefy («Экспорт в файл») как есть.{' '}
         <button className="link-btn-inline" onClick={() => downloadTemplateCsv(baseCurrency)} disabled={busy}>Шаблон .csv</button>
       </p>
       <input
@@ -492,9 +478,6 @@ export default function Settings() {
 
       <section>
         <h2 className="section-title">Базовая валюта</h2>
-        <p className="muted" style={{ marginBottom: '0.5rem' }}>
-          В ней показывается общий капитал и сводная статистика по всем кошелькам.
-        </p>
         <select
           className="field__input field__input--select"
           value={baseCurrency}
@@ -511,9 +494,6 @@ export default function Settings() {
 
       <section>
         <h2 className="section-title">Резервная копия</h2>
-        <p className="muted" style={{ marginBottom: '0.5rem' }}>
-          Один файл со всеми данными: кошельки, категории, теги, операции, настройки.
-        </p>
         <div className="settings-actions">
           <button className="btn btn--block" onClick={exportAll} disabled={busy}>⬇️ Экспорт</button>
           <button className="btn btn--block" onClick={() => fileRef.current?.click()} disabled={busy}>⬆️ Импорт</button>
@@ -535,17 +515,9 @@ export default function Settings() {
         <p className="muted">
           Кошельков: {wallets.length}, категорий: {categories.length}, операций: {transactions.length}
         </p>
-        <p className="muted hint">
-          Данные хранятся на этом устройстве (в браузере) и не пропадают при
-          перезагрузке. Резервная копия и синхронизация — выше.
-        </p>
         <button className="btn btn--block btn--danger" style={{ marginTop: '0.75rem' }} onClick={handleReset} disabled={busy}>
           🗑️ Сбросить данные
         </button>
-        <p className="muted hint">
-          Удаляет всё на этом устройстве и возвращает начальные кошелёк и категории.
-          Синхронизация отключается, Google-таблица остаётся нетронутой.
-        </p>
         {resetMessage && <p className="muted" style={{ marginTop: '0.5rem' }}>{resetMessage}</p>}
       </section>
 
@@ -554,10 +526,6 @@ export default function Settings() {
         <p className="muted">
           Версия: <code>{APP_VERSION}</code> · данные v{DATA_VERSION}
           {IS_DEV_CHANNEL ? ` · канал ${CHANNEL}` : ''}
-        </p>
-        <p className="muted hint">
-          Новая версия подтянется автоматически: когда она будет готова,
-          появится баннер «Доступна новая версия».
         </p>
         <ForceUpdateButton />
         <p className="muted hint">
