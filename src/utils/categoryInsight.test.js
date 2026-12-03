@@ -1,0 +1,57 @@
+import { describe, it, expect } from 'vitest';
+import { categoryInsight } from './categoryInsight';
+import { matchesFilters } from './finance';
+
+const tx = (date, amount, category = 'Кафе', type = 'expense') => ({ date, amount, category, type });
+const run = (list, opts) => categoryInsight(list, {
+  name: 'Кафе', period: 'month', periodKey: '2026-11', today: '2026-12-04', toValue: (t) => -t.amount, ...opts,
+});
+
+describe('categoryInsight', () => {
+  const list = [
+    tx('2026-09-01', -100), tx('2026-10-01', -300),
+    tx('2026-11-02', -500), tx('2026-11-03', -50), tx('2026-11-04', -70), tx('2026-11-05', -900), tx('2026-11-06', 20),
+    tx('2026-11-07', -9999, 'Жильё'), tx('2026-11-08', 9999, 'Кафе', 'income'),
+  ];
+
+  it('месяц: сумма с возвратом, крупнейшие, среднее — только по месяцам с данными', () => {
+    const r = run(list);
+    expect(r.total).toBe(1500);
+    expect(r.count).toBe(5);
+    expect(r.top.map((o) => o.value)).toEqual([900, 500, 70]);
+    expect(r.bars.map((b) => b.key)).toEqual(['2026-09', '2026-10', '2026-11']);
+    expect(r.avg).toBe(200);
+    expect(r.trend).toBe('more');
+  });
+  it('незаконченный месяц: «меньше» не говорим, закончившийся — говорим', () => {
+    const l = [tx('2026-10-01', -300), tx('2026-11-01', -100)];
+    expect(run(l, { today: '2026-11-10' }).trend).toBe(null);
+    expect(run(l, { today: '2026-11-10' }).avg).toBe(300);
+    expect(run(l).trend).toBe('less');
+  });
+  it('месяцы через границу года, не больше шести', () => {
+    const r = run([tx('2025-01-01', -1), tx('2026-02-01', -5)], { periodKey: '2026-02' });
+    expect(r.bars.map((b) => b.key)).toEqual(['2025-09', '2025-10', '2025-11', '2025-12', '2026-01', '2026-02']);
+  });
+  it('год и всё время', () => {
+    const l = [tx('2025-05-01', -100), tx('2026-05-01', -400)];
+    const year = run(l, { period: 'year', periodKey: '2026' });
+    expect([year.total, year.avg, year.trend]).toEqual([400, 100, 'more']);
+    const all = run(l, { period: 'all', periodKey: '' });
+    expect([all.total, all.avg, all.trend]).toEqual([500, null, null]);
+    expect(all.bars.every((b) => b.current)).toBe(true);
+  });
+  it('первый месяц — сравнивать не с чем; без курса — пропускается', () => {
+    const r = run([tx('2026-11-01', -100), tx('2026-11-02', -1)], { toValue: (t) => (t.amount === -1 ? null : 100) });
+    expect([r.total, r.count, r.avg, r.trend]).toEqual([100, 1, null, null]);
+  });
+});
+
+describe('фильтр «Без категории»', () => {
+  it('находит расходы без категории, но не переводы', () => {
+    const f = { categories: ['Без категории'] };
+    expect(matchesFilters(tx('2026-11-01', -1, ''), f)).toBe(true);
+    expect(matchesFilters(tx('2026-11-01', -1, '', 'transfer'), f)).toBe(false);
+    expect(matchesFilters(tx('2026-11-01', -1), f)).toBe(false);
+  });
+});

@@ -2,12 +2,14 @@ import { DEFAULT_ICON } from '../api/defaults';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { monthKey, monthLabel, shiftMonth, todayIso } from '../utils/format';
+import { monthKey, monthLabel, monthRange, shiftMonth, todayIso } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
 import { walletBalance, isIncome, isExpense, txAmountInBase, flowValue } from '../utils/finance';
+import { categoryInsight } from '../utils/categoryInsight';
 import { useNetWorth } from '../hooks/useNetWorth';
 import { IS_DEV_CHANNEL } from '../config';
 import CategoryRing from '../components/CategoryRing';
+import CategorySheet from '../components/CategorySheet';
 import BottomSheet from '../components/BottomSheet';
 import TemplateStrip from '../components/TemplateStrip';
 import CategoryIcon from '../components/CategoryIcon';
@@ -162,6 +164,37 @@ export default function Home() {
     return { income: inc, expense: exp, byCategory: cats, skipped };
   }, [transactions, categories, toBase, baseCurrency, period, periodKey, selWallet]);
 
+  // Переход в статистику/операции: тот же период и кошелёк, что на главной.
+  const periodQuery = (extra = {}) => {
+    const q = new URLSearchParams({ ...extra, mode: period });
+    if (selWallet) q.set('wallet', selWallet);
+    const range = period === 'month' ? monthRange(periodKey)
+      : period === 'year' ? { from: `${periodKey}-01-01`, to: `${periodKey}-12-31` } : {};
+    Object.entries(range).forEach(([k, v]) => q.set(k, v));
+    return q.toString();
+  };
+
+  // Шторка категории (удержать на кольце и довести до центра). Категория — в
+  // адресе (?details=): вернулся из операции или статистики — шторка на месте.
+  const detailsName = searchParams.get('details');
+  const detailsCat = detailsName ? byCategory.find((c) => c.name === detailsName) : null;
+  const setDetails = (name) => {
+    const next = new URLSearchParams(searchParams);
+    if (name) next.set('details', name);
+    else next.delete('details');
+    setSearchParams(next, { replace: true });
+  };
+  const insight = useMemo(() => detailsCat && categoryInsight(
+    selWallet ? transactions.filter((t) => t.wallet === selWallet) : transactions,
+    {
+      name: detailsCat.name,
+      period,
+      periodKey,
+      today: todayIso(),
+      toValue: (t) => flowValue(t, txAmountInBase(t, toBase, baseCurrency)),
+    },
+  ), [detailsCat, transactions, selWallet, period, periodKey, toBase, baseCurrency]);
+
   const emptyText = period === 'all' ? 'Пока нет расходов'
     : period === 'year' ? (isCurrent ? 'Пока нет расходов в этом году' : 'В этом году расходов нет')
       : isCurrent ? 'Пока нет расходов в этом месяце' : 'В этом месяце расходов нет';
@@ -253,6 +286,8 @@ export default function Home() {
             center={{ expense, income }}
             formatValue={(v) => formatAmount(v, baseCurrency)}
             memoryKey={`${period}:${periodKey}|${selWallet}`}
+            onDetails={(c) => setDetails(c.name)}
+            onCenterTap={() => navigate(`/stats?${periodQuery()}`)}
             // тап по «Другому» — ничего (это не категория): только удержание с суммой
             onSelect={(c) => !c.other && navigate(addUrl('expense', `category=${encodeURIComponent(c.name)}`))}
           />
@@ -290,6 +325,20 @@ export default function Home() {
           </button>
         ))}
       </section>
+
+      {insight && (
+        <CategorySheet
+          cat={detailsCat}
+          insight={insight}
+          period={period}
+          title={periodTitle}
+          formatValue={(v) => formatAmount(v, baseCurrency)}
+          onClose={() => setDetails('')}
+          onOps={() => navigate(`/transactions?${periodQuery({ type: 'expense', category: detailsCat.name })}`)}
+          onStats={() => navigate(`/stats?${periodQuery({ category: detailsCat.name })}`)}
+          onOpen={(t) => navigate(`/edit/${t.id}`)}
+        />
+      )}
 
       {heldTpl && (
         <BottomSheet title="Шаблон" onClose={() => setHeldTpl(null)}>

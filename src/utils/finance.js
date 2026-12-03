@@ -46,7 +46,9 @@ export function flowValue(t, v) {
 // tags — совпадение по любому из выбранных.
 export function matchesFilters(t, f) {
   if (f.types?.length && !f.types.includes(txKind(t))) return false;
-  if (f.categories?.length && !f.categories.includes(t.category)) return false;
+  // «Без категории» — имя, под которым такие расходы/доходы идут на кольце и в статистике.
+  const category = t.category || (isRealFlow(t) ? 'Без категории' : '');
+  if (f.categories?.length && !f.categories.includes(category)) return false;
   if (f.wallets?.length && !f.wallets.includes(t.wallet)) return false;
   if (f.tags?.length && !(t.tags || []).some((x) => f.tags.includes(x))) return false;
   if (f.from && t.date < f.from) return false;
