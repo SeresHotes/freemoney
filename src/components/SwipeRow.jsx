@@ -35,9 +35,11 @@ const ACTION_DELAY = 60; // мс
 // После срабатывания по pointerup браузер ещё пришлёт click в ту же точку — уже
 // по тому, что там окажется (строка на новом экране после «Операции»). Гасим его.
 function swallowNextClick() {
-  const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  // Гасим ровно один — следующий может быть уже настоящим нажатием в окне подтверждения.
+  const off = () => document.removeEventListener('click', swallow, true);
+  const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); off(); };
   document.addEventListener('click', swallow, true);
-  setTimeout(() => document.removeEventListener('click', swallow, true), 600);
+  setTimeout(off, 600);
 }
 
 export default function SwipeRow({
@@ -76,9 +78,8 @@ export default function SwipeRow({
     handledAt.current = Date.now();
     press.current = null;
     close();
-    // Действие может открыть confirm, а он останавливает страницу: даём сначала
-    // прийти click от этого же касания (его гасит swallowNextClick), иначе после
-    // закрытия диалога он «нажал» бы строку.
+    // Действие может открыть окно подтверждения: даём сначала прийти click от этого
+    // же касания (его гасит swallowNextClick), иначе он попал бы уже в окно.
     await new Promise((r) => { setTimeout(r, ACTION_DELAY); });
     await action.onAction();
   };

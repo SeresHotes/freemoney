@@ -10,6 +10,7 @@ import { agoLabel } from '../utils/format';
 import { downloadTemplateXlsx, downloadTemplateCsv } from '../api/tableImport';
 import { forceUpdate } from '../components/UpdatePrompt';
 import { DATA_VERSION, DataTooNewError } from '../api/dataVersion';
+import { confirmDialog } from '../utils/confirm';
 
 // Версию подставляет сборка (vite define). Локально без vite — 'dev'.
 
@@ -441,11 +442,13 @@ export default function Settings() {
   };
 
   const handleReset = async () => {
-    const ok = window.confirm(
-      'Удалить ВСЕ данные на этом устройстве: операции, кошельки, категории, теги, шаблоны и настройки?\n\n'
+    const ok = await confirmDialog({
+      title: 'Удалить все данные на этом устройстве?',
+      text: 'Операции, кошельки, категории, теги, шаблоны и настройки.\n\n'
       + 'Синхронизация с Google будет отключена, сама таблица не изменится. '
       + 'Отменить это нельзя — сначала сделайте экспорт резервной копии.',
-    );
+      confirmLabel: 'Удалить всё',
+    });
     if (!ok) return;
     setBusy(true);
     setResetMessage(null);

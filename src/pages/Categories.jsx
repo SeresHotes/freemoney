@@ -4,6 +4,7 @@ import SectionHeader from '../components/SectionHeader';
 import CategoryIcon from '../components/CategoryIcon';
 import SwipeRow from '../components/SwipeRow';
 import { useApp } from '../context/AppContext';
+import { confirmArchive } from '../utils/confirm';
 
 const KIND_LABELS = { expense: 'Расход', income: 'Доход', both: 'Оба' };
 
@@ -23,7 +24,7 @@ export default function Categories() {
   // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить»;
   // архив — после подтверждения.
   const setArchived = async (c, archived) => {
-    if (archived && !window.confirm(`Перенести категорию «${c.name}» в архив?`)) return;
+    if (archived && !(await confirmArchive(`Перенести категорию «${c.name}» в архив?`))) return;
     await setCategoryArchived(c.id, archived);
     showUndo(`Категория «${c.name}» ${archived ? 'в архиве' : 'восстановлена'}`, () => setCategoryArchived(c.id, !archived));
   };

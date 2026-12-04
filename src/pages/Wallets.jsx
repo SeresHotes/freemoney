@@ -63,7 +63,7 @@ export default function Wallets() {
   // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить». Архив —
   // с тем же подтверждением, что в редакторе кошелька.
   const archive = async (w) => {
-    if (!confirmArchiveWallet(w, walletBalance(transactions, w.name))) return;
+    if (!(await confirmArchiveWallet(w, walletBalance(transactions, w.name)))) return;
     await setWalletArchived(w, true);
     showUndo(`Кошелёк «${w.name}» в архиве`, () => setWalletArchived(w, false));
   };

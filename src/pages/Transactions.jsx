@@ -12,6 +12,7 @@ import { matchesFilters, isDebtWallet, debtBalanceBefore, debtRowLabel } from '.
 import { usePeriod } from '../hooks/usePeriod';
 import ChipMultiSelect from '../components/ChipMultiSelect';
 import PeriodPicker from '../components/PeriodPicker';
+import { confirmDialog } from '../utils/confirm';
 
 const TYPE_OPTIONS = [
   { value: 'expense', label: 'Расходы' },
@@ -143,7 +144,7 @@ export default function Transactions() {
   const deleteAction = (t, what) => [{
     label: 'Удалить', icon: '🗑️', tone: 'danger',
     onAction: async () => {
-      if (window.confirm(`Удалить операцию?\n\n${what}`)) await deleteTransactionWithUndo(t.id);
+      if (await confirmDialog({ title: 'Удалить операцию?', text: what })) await deleteTransactionWithUndo(t.id);
     },
   }];
 

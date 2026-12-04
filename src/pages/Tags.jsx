@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import SwipeRow from '../components/SwipeRow';
 import { useApp } from '../context/AppContext';
+import { confirmArchive } from '../utils/confirm';
 
 export default function Tags() {
   const { tags, addTag, setTagArchived, renameTag, showUndo } = useApp();
@@ -45,7 +46,7 @@ export default function Tags() {
 
   // Архив и восстановление — с плашкой «Отменить»; архив — после подтверждения.
   const setArchived = async (tag, value) => {
-    if (value && !window.confirm(`Перенести тег «${tag}» в архив?`)) return;
+    if (value && !(await confirmArchive(`Перенести тег «${tag}» в архив?`))) return;
     setBusy(true);
     try {
       await setTagArchived(tag, value);

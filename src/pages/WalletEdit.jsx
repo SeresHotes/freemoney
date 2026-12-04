@@ -68,7 +68,7 @@ export default function WalletEdit() {
   // Спрашиваем подтверждение; если на счёте остались деньги — предупреждаем, чтобы их можно было сначала
   // перевести или обнулить корректировкой.
   const toggleArchive = async () => {
-    if (!current.archived && !confirmArchiveWallet(current, currentBalance)) return;
+    if (!current.archived && !(await confirmArchiveWallet(current, currentBalance))) return;
     setBusy(true);
     try {
       await setWalletArchived(current, !current.archived);

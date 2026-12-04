@@ -14,6 +14,7 @@ import BottomSheet from '../components/BottomSheet';
 import TemplateStrip from '../components/TemplateStrip';
 import CategoryIcon from '../components/CategoryIcon';
 import { templateCurrency } from '../utils/templates';
+import { confirmDialog } from '../utils/confirm';
 
 // Иконка-контур 24×24 (стрелки, плюс/минус): в отличие от символов шрифта
 // («‹», «−»), всегда ровно по центру по вертикали.
@@ -243,7 +244,7 @@ export default function Home() {
   const heldCur = heldTpl && templateCurrency(heldTpl, wallets);
   // Тот же путь, что в редакторе шаблона: подтверждение и плашка «Отменить».
   const removeHeld = async () => {
-    if (!window.confirm(`Удалить шаблон «${heldTpl.name}»?`)) return;
+    if (!(await confirmDialog({ title: `Удалить шаблон «${heldTpl.name}»?` }))) return;
     await deleteTemplate(heldTpl.id);
     tplSheetRef.current?.close();
   };

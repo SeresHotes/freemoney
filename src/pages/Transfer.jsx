@@ -8,6 +8,7 @@ import RateField from '../components/RateField';
 import { useBalanceChip } from '../hooks/useBalanceChip';
 import { useRateFields } from '../hooks/useRateFields';
 import { parsePositive, stateFromLegs } from '../utils/transferRate';
+import { confirmDialog } from '../utils/confirm';
 
 export default function Transfer() {
   const { wallets, transactions, addTransfer, updateTransfer, deleteTransaction } = useApp();
@@ -99,7 +100,7 @@ export default function Transfer() {
   };
 
   const remove = async () => {
-    if (!window.confirm('Удалить перевод?')) return;
+    if (!(await confirmDialog({ title: 'Удалить перевод?' }))) return;
     setSaving(true);
     try {
       await deleteTransaction(outLeg?.id || inLeg?.id);

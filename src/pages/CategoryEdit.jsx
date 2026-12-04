@@ -7,6 +7,7 @@ import CategoryIcon from '../components/CategoryIcon';
 import { useApp } from '../context/AppContext';
 import { DEFAULT_ICON } from '../api/defaults';
 import { isColor, pickColor } from '../utils/categoryColors';
+import { confirmArchive } from '../utils/confirm';
 
 export default function CategoryEdit() {
   const { id } = useParams();
@@ -60,7 +61,7 @@ export default function CategoryEdit() {
   };
 
   const toggleArchive = async () => {
-    if (!current.archived && !window.confirm(`Перенести категорию «${current.name}» в архив?`)) return;
+    if (!current.archived && !(await confirmArchive(`Перенести категорию «${current.name}» в архив?`))) return;
     setBusy(true);
     try {
       await setCategoryArchived(current.id, !current.archived);

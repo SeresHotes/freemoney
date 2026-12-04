@@ -8,6 +8,7 @@ import CategoryIcon from '../components/CategoryIcon';
 import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES } from '../utils/currencies';
+import { confirmDialog } from '../utils/confirm';
 
 // Создание / правка шаблона операции. Обязательны только название и тип;
 // любое другое поле можно оставить «не задано» — тогда форма операции возьмёт
@@ -102,7 +103,7 @@ export default function TemplateEdit() {
   // Удаление — с подтверждением; после него — плашка «Шаблон удалён · Отменить»
   // (см. deleteTemplate в AppContext), отмена вернёт шаблон на его место.
   const remove = async () => {
-    if (!window.confirm(`Удалить шаблон «${current.name}»?`)) return;
+    if (!(await confirmDialog({ title: `Удалить шаблон «${current.name}»?` }))) return;
     setBusy(true);
     try {
       await deleteTemplate(current.id);

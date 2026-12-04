@@ -7,6 +7,7 @@ import { formatAmount } from '../utils/currencies';
 import { templateCurrency } from '../utils/templates';
 import { DEFAULT_ICON } from '../api/defaults';
 import { moveItem, useDragSort } from '../hooks/useDragSort';
+import { confirmDialog } from '../utils/confirm';
 
 // Список шаблонов операций. Порядок здесь = порядок чипов на главной и в форме;
 // меняется перетаскиванием за ручку ⠿ (с клавиатуры — стрелками на ручке).
@@ -29,7 +30,7 @@ export default function Templates() {
     },
   });
   const remove = async (t) => {
-    if (window.confirm(`Удалить шаблон «${t.name}»?`)) await deleteTemplate(t.id);
+    if (await confirmDialog({ title: `Удалить шаблон «${t.name}»?` })) await deleteTemplate(t.id);
   };
   const byId = new Map(templates.map((t) => [t.id, t]));
   return (
