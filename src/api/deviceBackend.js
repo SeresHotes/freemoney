@@ -8,7 +8,7 @@ import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
 import { normalizeTx, normalizeLegacyTx } from '../utils/model';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
-import { normalizeBudget, renameInBudgets, encodeList, decodeList, encodeLimits, decodeLimits } from '../utils/budgets';
+import { normalizeBudget, renameInBudgets, encodeList, decodeList } from '../utils/budgets';
 import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
@@ -37,7 +37,7 @@ const WALLET_COLS = ['name', 'currency', 'archived', 'order', 'kind'];
 const TAG_COLS = ['name', 'archived'];
 // Шаблоны операций: пустая ячейка = поле не задано (см. utils/templates.js).
 const TEMPLATE_COLS = ['id', 'name', 'type', 'wallet', 'currency', 'amount', 'category', 'tags', 'note', 'order'];
-const BUDGET_COLS = ['id', 'name', 'currency', 'limits', 'categories', 'tags', 'rolloverFrom', 'order'];
+const BUDGET_COLS = ['id', 'name', 'month', 'amount', 'currency', 'categories', 'tags', 'rollover', 'carryFrom', 'order'];
 
 const path = (file) => `${FOLDER}/${file}`;
 
@@ -95,12 +95,12 @@ const rowToTemplate = (r, i) => normalizeTemplate({
 });
 
 const budgetToRow = (b) => [
-  b.id, b.name, b.currency, encodeLimits(b.limits), encodeList(b.categories), encodeList(b.tags),
-  b.rolloverFrom, b.order ?? 0,
+  b.id, b.name, b.month, b.amount, b.currency, encodeList(b.categories), encodeList(b.tags),
+  encArch(b.rollover), b.carryFrom, b.order ?? 0,
 ];
 const rowToBudget = (r, i) => normalizeBudget({
-  id: r[0], name: r[1], currency: r[2], limits: decodeLimits(r[3]), categories: decodeList(r[4]),
-  tags: decodeList(r[5]), rolloverFrom: r[6], order: r[7] === '' || r[7] == null ? i : Number(r[7]),
+  id: r[0], name: r[1], month: r[2], amount: r[3], currency: r[4], categories: decodeList(r[5]),
+  tags: decodeList(r[6]), rollover: decArch(r[7]), carryFrom: r[8], order: r[9] === '' || r[9] == null ? i : Number(r[9]),
 });
 
 async function readAll(file, mapRow) {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import AmountInput from '../components/AmountInput';
 import CategoryIcon from '../components/CategoryIcon';
@@ -7,11 +7,10 @@ import ChipMultiSelect from '../components/ChipMultiSelect';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES } from '../utils/currencies';
 import { sortByUsage } from '../utils/chipRows';
-import { todayIso } from '../utils/format';
-import { budgetMonthKey, limitAt, withLimit } from '../utils/budgets';
+import { monthLabel, todayIso } from '../utils/format';
+import { MONTH_RE, budgetMonthKey, budgetsOf } from '../utils/budgets';
 
-// Создание / правка бюджета (см. utils/budgets.js). Валюта задаётся при создании:
-// лимиты прошлых месяцев записаны в ней.
+// Создание / правка конверта (см. utils/budgets.js). ?month=YYYY-MM — на какой месяц новый.
 export default function BudgetEdit() {
   const { id: idParam } = useParams();
   const navigate = useNavigate();
@@ -19,15 +18,16 @@ export default function BudgetEdit() {
 
   const editing = idParam != null;
   const current = editing ? budgets.find((b) => b.id === decodeURIComponent(idParam)) : null;
-  const month = budgetMonthKey(todayIso(), budgetShift);
+  const [searchParams] = useSearchParams();
+  const monthParam = searchParams.get('month');
+  const month = current?.month || (MONTH_RE.test(monthParam) ? monthParam : budgetMonthKey(todayIso(), budgetShift));
 
   const [name, setName] = useState(current?.name || '');
-  const [amount, setAmount] = useState(current ? String(limitAt(current, month)) : '');
+  const [amount, setAmount] = useState(current ? String(current.amount) : '');
   const [currency, setCurrency] = useState(current?.currency || baseCurrency);
   const [cats, setCats] = useState(current?.categories || []);
   const [tags, setTags] = useState(current?.tags || []);
-  const [rollover, setRollover] = useState(Boolean(current?.rolloverFrom));
-  const [rolloverFrom, setRolloverFrom] = useState(current?.rolloverFrom || month);
+  const [rollover, setRollover] = useState(Boolean(current?.rollover));
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -50,9 +50,9 @@ export default function BudgetEdit() {
       <div className="page">
         <header className="page__header page__header--with-back">
           <BackButton fallback="/budgets" />
-          <h1>Бюджет</h1>
+          <h1>Конверт</h1>
         </header>
-        <p className="muted">Бюджет не найден.</p>
+        <p className="muted">Конверт не найден.</p>
       </div>
     );
   }
@@ -60,17 +60,20 @@ export default function BudgetEdit() {
   const submit = async (e) => {
     e.preventDefault();
     setFormError(null);
-    if (!name.trim()) { setFormError('Введите название'); return; }
+    const title = name.trim();
+    if (!title) { setFormError('Введите название'); return; }
+    // По имени конверты разных месяцев сходятся в фильтре «Операций».
+    if (budgetsOf(budgets, month).some((b) => b.name === title && b.id !== current?.id)) {
+      setFormError('Такой конверт в этом месяце уже есть');
+      return;
+    }
     const value = Number(amount.trim().replace(',', '.'));
-    if (!amount.trim() || !(value >= 0)) { setFormError('Введите лимит на месяц'); return; }
-    if (rollover && !rolloverFrom) { setFormError('Укажите, с какого месяца копить остаток'); return; }
+    if (!amount.trim() || !(value >= 0)) { setFormError('Введите сумму'); return; }
     setBusy(true);
     try {
       await saveBudget({
         ...(current || {}),
-        name, currency, categories: cats, tags,
-        limits: withLimit(current?.limits, month, value),
-        rolloverFrom: rollover ? rolloverFrom : '',
+        name: title, month, amount: value, currency, categories: cats, tags, rollover,
       });
       navigate(-1);
     } catch {
@@ -83,24 +86,23 @@ export default function BudgetEdit() {
     <div className="page">
       <header className="page__header page__header--with-back">
         <BackButton fallback="/budgets" />
-        <h1>{editing ? 'Бюджет' : 'Новый бюджет'}</h1>
+        <h1>{editing ? 'Конверт' : 'Новый конверт'}</h1>
       </header>
 
       <form className="form" onSubmit={submit}>
         <input className="field__input" type="text" aria-label="Название" placeholder="Название, например «Путешествия»" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!editing} />
 
         <label className="field">
-          <span className="field__label">Лимит на месяц</span>
+          <span className="field__label">Сумма на {monthLabel(month).replace(/\s*г\.?$/, '')}</span>
           <AmountInput
             value={amount}
             onChange={setAmount}
             trailing={(
-              <select className="field__input field__input--select amount-row__cur" aria-label="Валюта" value={currency} disabled={editing} onChange={(e) => setCurrency(e.target.value)}>
+              <select className="field__input field__input--select amount-row__cur" aria-label="Валюта" value={currency} onChange={(e) => setCurrency(e.target.value)}>
                 {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
               </select>
             )}
           />
-          {current?.limits[0]?.month < month && <span className="muted budget-edit__note">Новый лимит действует с этого месяца, прошлые не меняются.</span>}
         </label>
 
         <div className="field">
@@ -115,15 +117,9 @@ export default function BudgetEdit() {
         <div className="field">
           <label className="tpl-save__row">
             <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
-            <span>Копить остаток</span>
+            <span>Переносить остаток на следующий месяц</span>
           </label>
           {rollover && <span className="muted budget-edit__note">Перерасход тоже переносится.</span>}
-          {rollover && (
-            <label className="field">
-              <span className="field__label">Начиная с месяца</span>
-              <input className="field__input" type="month" max={month} value={rolloverFrom} onChange={(e) => setRolloverFrom(e.target.value)} />
-            </label>
-          )}
         </div>
 
         {formError && <p className="form-error">{formError}</p>}

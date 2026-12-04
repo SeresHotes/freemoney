@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import SwipeRow from '../components/SwipeRow';
@@ -7,18 +7,27 @@ import { useBaseRates } from '../hooks/useBaseRates';
 import { moveItem, useDragSort } from '../hooks/useDragSort';
 import { formatAmount } from '../utils/currencies';
 import { monthLabel, shiftMonth, todayIso } from '../utils/format';
-import { MAX_SHIFT, NO_BUDGET, budgetMonth, budgetMonthKey, budgetMonthRange } from '../utils/budgets';
+import {
+  MAX_SHIFT, MONTH_RE, budgetMonth, budgetMonthKey, budgetMonthRange, budgetsOf, lastBudgetMonth,
+} from '../utils/budgets';
 
 const SHIFTS = Array.from({ length: 2 * MAX_SHIFT + 1 }, (_, i) => i - MAX_SHIFT);
 const shiftLabel = (n) => (n === 0 ? 'Без сдвига' : `${n > 0 ? '+' : '−'}${Math.abs(n)} дн.`);
 // «26 нояб.»
 const shortDay = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
-// Бюджеты за месяц. Порядок строк = приоритет: расход идёт в первый подходящий
-// бюджет (utils/budgets.js), меняется перетаскиванием за ⠿. Тап по строке —
-// операции этого бюджета за месяц, правка и удаление — в свайпе (как у кошельков).
+// «ноября»
+const monthGenitive = (month) => new Date(`${month}-01T00:00`)
+  .toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }).replace(/^\d+\s*/, '');
+
+// Бюджет месяца — его конверты. Порядок строк = приоритет: расход идёт в первый
+// подходящий (utils/budgets.js). Тап по строке — операции конверта за месяц, правка и
+// удаление — в свайпе (как у кошельков). Пустой месяц: создать или скопировать прошлый.
 export default function Budgets() {
-  const { budgets, transactions, baseCurrency, budgetShift, setBudgetShiftPref, placeBudgetAt, deleteBudget } = useApp();
+  const {
+    budgets: allBudgets, transactions, baseCurrency, budgetShift, setBudgetShiftPref,
+    placeBudgetAt, deleteBudget, copyBudgetMonth, budgetAlert, dismissBudgetAlert,
+  } = useApp();
   const { toBase } = useBaseRates(baseCurrency);
   const navigate = useNavigate();
 
@@ -27,15 +36,22 @@ export default function Budgets() {
   const today = todayIso();
   const curMonth = budgetMonthKey(today, budgetShift);
   const raw = searchParams.get('month') || '';
-  const month = /^\d{4}-\d{2}$/.test(raw) && raw < curMonth ? raw : curMonth;
+  const month = MONTH_RE.test(raw) && raw < curMonth ? raw : curMonth;
   const isCurrent = month === curMonth;
   const setMonth = (m) => setSearchParams(m < curMonth ? { month: m } : {}, { replace: true });
   const { from, to } = budgetMonthRange(month, budgetShift);
   const daysLeft = Math.round((Date.parse(to) - Date.parse(today)) / 86400000) + 1;
 
+  // Зашли — значок «новый месяц без бюджета» больше не нужен.
+  useEffect(() => { if (budgetAlert) dismissBudgetAlert(); }, [budgetAlert, dismissBudgetAlert]);
+
+  const budgets = useMemo(() => budgetsOf(allBudgets, month), [allBudgets, month]);
+  const source = budgets.length ? '' : lastBudgetMonth(allBudgets, month);
+  const canCarry = source && budgetsOf(allBudgets, source).some((b) => b.rollover);
+
   const { byId, outside, skipped } = useMemo(
-    () => budgetMonth(budgets, transactions, month, toBase, baseCurrency, budgetShift),
-    [budgets, transactions, month, toBase, baseCurrency, budgetShift],
+    () => budgetMonth(allBudgets, transactions, month, toBase, baseCurrency, budgetShift),
+    [allBudgets, transactions, month, toBase, baseCurrency, budgetShift],
   );
 
   const ids = budgets.map((b) => b.id);
@@ -51,23 +67,30 @@ export default function Budgets() {
     },
   });
   const budgetById = new Map(budgets.map((b) => [b.id, b]));
-  const openOps = (id) => {
-    navigate(`/transactions?${new URLSearchParams({ budget: id, mode: budgetShift ? 'custom' : 'month', from, to })}`);
+  const openOps = (name) => {
+    navigate(`/transactions?${new URLSearchParams({ budget: name, mode: budgetShift ? 'custom' : 'month', from, to })}`);
   };
 
   return (
     <div className="page">
-      <SectionHeader id="budgets" title="Бюджеты" />
+      <SectionHeader id="budgets" title="Бюджет" />
 
-      {budgets.length > 0 && (
-        <div className="budget-month">
-          <button className="home__month-btn" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
-          <div className="budget-month__title">
-            <span className="budget-month__name">{monthLabel(month).replace(/\s*г\.?$/, '')}</span>
-            {budgetShift !== 0 && <span className="muted">{shortDay(from)} — {shortDay(to)}</span>}
-            {isCurrent && <span className="muted">до конца месяца, дней: {daysLeft}</span>}
-          </div>
-          <button className="home__month-btn" aria-label="Следующий месяц" disabled={isCurrent} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
+      <div className="budget-month">
+        <button className="home__month-btn" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
+        <div className="budget-month__title">
+          <span className="budget-month__name">{monthLabel(month).replace(/\s*г\.?$/, '')}</span>
+          {budgetShift !== 0 && <span className="muted">{shortDay(from)} — {shortDay(to)}</span>}
+          {isCurrent && <span className="muted">до конца месяца, дней: {daysLeft}</span>}
+        </div>
+        <button className="home__month-btn" aria-label="Следующий месяц" disabled={isCurrent} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
+      </div>
+
+      {source && (
+        <div className="budget-copy">
+          <button className="btn btn--block" onClick={() => copyBudgetMonth(source, month, false)}>Скопировать бюджет {monthGenitive(source)}</button>
+          {canCarry && (
+            <button className="btn btn--block" onClick={() => copyBudgetMonth(source, month, true)}>Скопировать с остатками</button>
+          )}
         </div>
       )}
 
@@ -91,7 +114,7 @@ export default function Budgets() {
                 full
               >
                 <button {...handleProps(id)} className="drag-handle" aria-label={`Переместить «${b.name}» (стрелки вверх и вниз)`}>⠿</button>
-                <button className="budget-row" onClick={() => openOps(id)}>
+                <button className="budget-row" onClick={() => openOps(b.name)}>
                   <span className="budget-row__line">
                     <span className="budget-row__name">{b.name}</span>
                     <span className={`budget-row__left${over ? ' budget-row__left--over' : ''}`}>
@@ -111,25 +134,23 @@ export default function Budgets() {
       )}
 
       {budgets.length > 0 && Math.abs(outside) > 0.005 && (
-        <button className="budget-outside" onClick={() => openOps(NO_BUDGET)}>
-          <span>Вне бюджетов</span>
+        <button className="budget-outside" onClick={() => openOps('')}>
+          <span>Вне конвертов</span>
           <span>{formatAmount(outside, baseCurrency)}</span>
         </button>
       )}
       {skipped && <p className="muted hint hint--tight">Без части операций: нет курса валюты.</p>}
 
-      <button className="btn btn--block btn--primary budget-add" onClick={() => navigate('/budgets/new')}>+ Новый бюджет</button>
+      <button className="btn btn--block btn--primary budget-add" onClick={() => navigate(`/budgets/new?month=${month}`)}>+ Новый конверт</button>
 
-      {budgets.length > 0 && (
-        <label className="field budget-shift">
-          <span className="field__label">Сдвиг начала месяца</span>
-          <select className="field__input field__input--select" value={budgetShift} onChange={(e) => setBudgetShiftPref(e.target.value)}>
-            {SHIFTS.map((n) => <option key={n} value={n}>{shiftLabel(n)}</option>)}
-          </select>
-        </label>
-      )}
+      <label className="field budget-shift">
+        <span className="field__label">Сдвиг начала месяца</span>
+        <select className="field__input field__input--select" value={budgetShift} onChange={(e) => setBudgetShiftPref(e.target.value)}>
+          {SHIFTS.map((n) => <option key={n} value={n}>{shiftLabel(n)}</option>)}
+        </select>
+      </label>
 
-      <p className="muted hint">Расход попадает в первый бюджет, подходящий по фильтру.</p>
+      {budgets.length > 0 && <p className="muted hint">Расход попадает в первый конверт, подходящий по фильтру.</p>}
     </div>
   );
 }

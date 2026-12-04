@@ -413,7 +413,7 @@ function IconStyleSection() {
 
 export default function Settings() {
   const {
-    transactions, categories, wallets, baseCurrency, navTabs,
+    transactions, categories, wallets, baseCurrency, navTabs, budgetAlert,
     setBaseCurrencyPref, exportAll, importAll, resetAllData,
   } = useApp();
 
@@ -430,7 +430,7 @@ export default function Settings() {
     try {
       const text = await file.text();
       const r = await importAll(text);
-      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.deleted ? `, удалено операций ${r.deleted}` : ''}${r.templates ? `, шаблонов ${r.templates}` : ''}${r.budgets ? `, бюджетов ${r.budgets}` : ''}`);
+      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.deleted ? `, удалено операций ${r.deleted}` : ''}${r.templates ? `, шаблонов ${r.templates}` : ''}${r.budgets ? `, конвертов ${r.budgets}` : ''}`);
     } catch (err) {
       setMessage(err instanceof DataTooNewError
         ? `Файл создан более новой версией приложения (версия данных ${err.found ?? 'новее'}, приложение — до ${err.supported}). Обновите приложение и повторите импорт.`
@@ -468,7 +468,7 @@ export default function Settings() {
         <h2 className="section-title">Разделы</h2>
         <div className="settings-actions">
           {moreSections(navTabs).map((s) => (
-            <button key={s.id} className="btn btn--block" onClick={() => navigate(s.to)}>{s.icon} {s.label}</button>
+            <button key={s.id} className="btn btn--block" onClick={() => navigate(s.to)}>{s.icon} {s.label}{s.id === 'budgets' && budgetAlert && <span className="nav-dot" role="img" aria-label="новый месяц без бюджета" />}</button>
           ))}
         </div>
         <button className="btn btn--block" style={{ marginTop: '0.5rem' }} onClick={() => navigate('/settings/nav')}>

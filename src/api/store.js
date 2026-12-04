@@ -23,11 +23,11 @@
 //               updatedAt|deleted                                            (A:L)
 //     шаблоны операций (см. utils/templates.js); пустая ячейка = поле не задано,
 //     amount — ВЕЛИЧИНА (знак даёт type expense|income). deleted — tombstone.
-//   Budgets:    id|name|currency|limits|categories|tags|rolloverFrom|order|
-//               updatedAt|deleted                                            (A:J)
-//     бюджеты (см. utils/budgets.js); списки — по строке на значение, limits —
-//     строками «2026-12: 800». Transactions.budget: пусто — автоматически, id
-//     бюджета — выбран руками, none — вне бюджетов.
+//   Budgets:    id|name|month|amount|currency|categories|tags|rollover|carryFrom|
+//               order|updatedAt|deleted                                       (A:L)
+//     конверты бюджета по месяцам (см. utils/budgets.js); списки — по строке на
+//     значение. Transactions.budget: пусто — автоматически, id конверта — выбран
+//     руками, none — вне конвертов.
 //
 // updatedAt — метка последнего изменения для LWW-мерджа; в таблице хранится
 // читаемым datetime «YYYY-MM-DD HH:MM:SS» (как время операций), внутри приложения —
@@ -57,7 +57,7 @@ import { toDatetime } from '../utils/format';
 import { DATA_VERSION, checkDataVersion } from './dataVersion';
 import { normalizeTx } from '../utils/model';
 import { normalizeTemplate } from '../utils/templates';
-import { normalizeBudget, encodeList, decodeList, encodeLimits, decodeLimits } from '../utils/budgets';
+import { normalizeBudget, encodeList, decodeList, decodeLimits } from '../utils/budgets';
 
 export const SHEET_TX = 'Transactions';
 export const SHEET_CAT = 'Categories';
@@ -94,7 +94,7 @@ const TEMPLATE_HEADER = [
   'order', 'updatedAt', 'deleted',
 ];
 const BUDGET_HEADER = [
-  'id', 'name', 'currency', 'limits', 'categories', 'tags', 'rolloverFrom', 'order', 'updatedAt', 'deleted',
+  'id', 'name', 'month', 'amount', 'currency', 'categories', 'tags', 'rollover', 'carryFrom', 'order', 'updatedAt', 'deleted',
 ];
 const META_HEADER = ['key', 'value'];
 const SCHEMA_VERSION_KEY = 'schemaVersion';
@@ -198,8 +198,21 @@ const MIGRATIONS = [
   async (id) => {
     await batchUpdateValues(id, [
       { range: `${SHEET_TX}!A1:P1`, values: [TX_HEADER] },
-      { range: `${SHEET_BUDGET}!A1:J1`, values: [BUDGET_HEADER] },
+      { range: `${SHEET_BUDGET}!A1:L1`, values: [BUDGET_HEADER] },
     ]);
+  },
+  // v7 → v8: конверты стали помесячными. Таблицы, где успел побывать dev-канал на v7,
+  // хранят прежнюю раскладку (limits в D, rolloverFrom в G) — переписываем строки.
+  // Идемпотентно: новая шапка — пропуск.
+  async (id) => {
+    const rows = await getValues(id, `${SHEET_BUDGET}!A1:J`);
+    if (rows[0]?.[3] !== 'limits') return;
+    const migrated = rows.slice(1).filter((r) => r[0]).map((r, i) => budgetToRow(normalizeBudget({
+      id: r[0], name: r[1], currency: r[2], limits: decodeLimits(r[3]), categories: decodeList(r[4]),
+      tags: decodeList(r[5]), rolloverFrom: r[6], order: r[7] || i, updatedAt: decStamp(r[8]), deleted: decBool(r[9]),
+    })));
+    await clearValues(id, `${SHEET_BUDGET}!A1:J`);
+    await updateValues(id, `${SHEET_BUDGET}!A1`, [BUDGET_HEADER, ...migrated]);
   },
 ];
 // Текущая версия схемы = число миграций. Пре-версионные таблицы (без листа _Meta)
@@ -361,22 +374,24 @@ function rowToTemplate(r, index) {
 
 function budgetToRow(b) {
   return [
-    b.id, b.name || '', b.currency || '', encodeLimits(b.limits), encodeList(b.categories), encodeList(b.tags),
-    b.rolloverFrom || '', b.order ?? 0, encStamp(b.updatedAt), encBool(b.deleted),
+    b.id, b.name || '', b.month || '', b.amount ?? 0, b.currency || '', encodeList(b.categories), encodeList(b.tags),
+    encBool(b.rollover), b.carryFrom || '', b.order ?? 0, encStamp(b.updatedAt), encBool(b.deleted),
   ];
 }
 function rowToBudget(r, index) {
   return normalizeBudget({
     id: r[0] || '',
     name: r[1] || '',
-    currency: r[2] || '',
-    limits: decodeLimits(r[3]),
-    categories: decodeList(r[4]),
-    tags: decodeList(r[5]),
-    rolloverFrom: r[6] || '',
-    order: r[7] === '' || r[7] == null ? index : decNum(r[7]),
-    updatedAt: decStamp(r[8]),
-    deleted: decBool(r[9]),
+    month: r[2] || '',
+    amount: decNum(r[3]),
+    currency: r[4] || '',
+    categories: decodeList(r[5]),
+    tags: decodeList(r[6]),
+    rollover: decBool(r[7]),
+    carryFrom: r[8] || '',
+    order: r[9] === '' || r[9] == null ? index : decNum(r[9]),
+    updatedAt: decStamp(r[10]),
+    deleted: decBool(r[11]),
   });
 }
 

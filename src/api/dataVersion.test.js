@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DATA_VERSION, DataTooNewError, checkDataVersion } from './dataVersion';
 
 // Таблица в памяти вместо Google Sheets API (только то, что трогает ensureSyncSchema).
-const meta = { rows: [] };
+const meta = { rows: [], budgets: [] };
 const calls = [];
 vi.mock('./sheets', () => ({
   getSpreadsheetMeta: vi.fn(async () => ({
     sheets: ['Transactions', 'Categories', 'Wallets', 'Tags', 'Settings', 'Templates', 'Budgets', '_Meta']
       .map((title) => ({ properties: { title } })),
   })),
-  getValues: vi.fn(async () => meta.rows),
+  getValues: vi.fn(async (_id, range) => (range.startsWith('Budgets') ? meta.budgets : meta.rows)),
   updateValues: vi.fn(async (_id, range, values) => { calls.push(['update', range, values]); }),
   addSheet: vi.fn(async (_id, name) => { calls.push(['addSheet', name]); }),
   batchUpdateValues: vi.fn(async () => { calls.push(['batch']); }),
@@ -20,7 +20,7 @@ vi.mock('./sheets', () => ({
 const { ensureSyncSchema, SCHEMA_VERSION } = await import('./store');
 const { importBackup } = await import('./backup');
 
-beforeEach(() => { meta.rows = []; calls.length = 0; });
+beforeEach(() => { meta.rows = []; meta.budgets = []; calls.length = 0; });
 
 describe('checkDataVersion', () => {
   it('своя и более старая версия проходят; пусто = 0', () => {
@@ -59,8 +59,20 @@ describe('ensureSyncSchema: таблица новее приложения', () 
     await ensureSyncSchema('id');
     expect(calls[0]).toEqual(['batch']);
     expect(calls.at(-1)).toEqual(
-      ['update', '_Meta!A1:B3', [['key', 'value'], ['schemaVersion', '7'], ['dataVersion', String(DATA_VERSION)]]],
+      ['update', '_Meta!A1:B3', [['key', 'value'], ['schemaVersion', '8'], ['dataVersion', String(DATA_VERSION)]]],
     );
+  });
+  it('лист Budgets первого формата (схема 7, dev-канал) переписывается в помесячный', async () => {
+    meta.rows = [['schemaVersion', '7'], ['dataVersion', '3']];
+    meta.budgets = [
+      ['id', 'name', 'currency', 'limits', 'categories', 'tags', 'rolloverFrom', 'order', 'updatedAt', 'deleted'],
+      ['b1', 'База', 'USD', '2026-11: 800\n2026-12: 950', 'Еда', '', '2026-11', '0', '2026-12-04 10:00:00'],
+    ];
+    await ensureSyncSchema('id');
+    expect(calls.find((c) => c[1] === 'Budgets!A1')[2]).toEqual([
+      ['id', 'name', 'month', 'amount', 'currency', 'categories', 'tags', 'rollover', 'carryFrom', 'order', 'updatedAt', 'deleted'],
+      ['b1', 'База', '2026-12', 950, 'USD', 'Еда', '', '1', '', 0, expect.any(String), ''],
+    ]);
   });
   it('актуальная таблица — без записи', async () => {
     meta.rows = [['schemaVersion', String(SCHEMA_VERSION)], ['dataVersion', String(DATA_VERSION)]];

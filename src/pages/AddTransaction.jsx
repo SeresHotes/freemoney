@@ -24,7 +24,7 @@ export default function AddTransaction() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const {
-    categories, transactions, wallets, tags: knownTags, templates, budgets,
+    categories, transactions, wallets, tags: knownTags, templates,
     addTransaction, updateTransaction, deleteTransaction, saveTemplate,
   } = useApp();
 
@@ -483,7 +483,7 @@ export default function AddTransaction() {
           )}
         </div>
 
-        {isExpense && budgets.length > 0 && (
+        {isExpense && (
           <BudgetField value={budget} onChange={setBudget} category={category} tags={tags} date={date} />
         )}
 

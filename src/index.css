@@ -2652,6 +2652,31 @@ code {
 .budget-add {
   margin-top: 1rem;
 }
+.budget-copy {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+/* Точка-уведомление на пункте меню и на ссылке раздела в «Ещё». */
+.nav-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--expense);
+}
+.navbar__icon {
+  position: relative;
+}
+.navbar__icon .nav-dot {
+  position: absolute;
+  top: 0;
+  right: -7px;
+}
+.btn .nav-dot {
+  display: inline-block;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
 .budget-shift {
   margin-top: 1rem;
 }

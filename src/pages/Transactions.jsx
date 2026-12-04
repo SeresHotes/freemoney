@@ -9,7 +9,7 @@ import { formatAmount } from '../utils/currencies';
 import { sortByUsage } from '../utils/chipRows';
 import { monthKey, monthLabel, dayHeading, todayIso } from '../utils/format';
 import { matchesFilters, isDebtWallet, debtBalanceBefore, debtRowLabel } from '../utils/finance';
-import { NO_BUDGET, budgetOf } from '../utils/budgets';
+import { budgetResolver } from '../utils/budgets';
 import { usePeriod } from '../hooks/usePeriod';
 import ChipMultiSelect from '../components/ChipMultiSelect';
 import PeriodPicker from '../components/PeriodPicker';
@@ -23,7 +23,7 @@ const TYPE_OPTIONS = [
 ];
 
 export default function Transactions() {
-  const { transactions, categories, wallets, tags, budgets, deleteTransactionWithUndo } = useApp();
+  const { transactions, categories, wallets, tags, budgets, budgetShift, deleteTransactionWithUndo } = useApp();
   const navigate = useNavigate();
   // Фильтры храним в URL, чтобы они сохранялись при переходе к операции и назад.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -32,7 +32,7 @@ export default function Transactions() {
   const cats = searchParams.getAll('category');
   const wals = searchParams.getAll('wallet');
   const tagSel = searchParams.getAll('tag');
-  const budgetSel = searchParams.getAll('budget'); // id бюджетов и NO_BUDGET
+  const budgetSel = searchParams.getAll('budget'); // имена конвертов (в разных месяцах — одно имя); '' — вне конвертов
   const query = searchParams.get('q') || '';
 
   // Период по умолчанию — всё время (без фильтра по датам).
@@ -89,10 +89,11 @@ export default function Transactions() {
     const qNum = q.replace(',', '.');
     const isNumeric = q !== '' && !Number.isNaN(Number(qNum));
     const f = { types, categories: cats, tags: tagSel, wallets: wals, from, to };
+    const envelope = budgetResolver(budgets, budgetShift);
     return transactions
       .filter((t) => matchesFilters(t, f))
       .filter((t) => !budgetSel.length
-        || (t.type === 'expense' && budgetSel.includes(budgetOf(t, budgets)?.id || NO_BUDGET)))
+        || (t.type === 'expense' && budgetSel.includes(envelope(t)?.name || '')))
       .filter((t) => {
         if (!q) return true;
         const noteHit = (t.note || '').toLowerCase().includes(q);
@@ -105,7 +106,7 @@ export default function Transactions() {
         const kb = `${b.date} ${b.time || ''}`;
         return ka < kb ? 1 : ka > kb ? -1 : 0;
       });
-  }, [transactions, query, types, cats, tagSel, wals, budgetSel, budgets, from, to]);
+  }, [transactions, query, types, cats, tagSel, wals, budgetSel, budgets, budgetShift, from, to]);
 
   const activeCount = types.length + cats.length + tagSel.length + wals.length + budgetSel.length + (periodActive ? 1 : 0);
   const clear = () => setSearchParams({}, { replace: true });
@@ -269,8 +270,8 @@ export default function Transactions() {
           )}
           {(budgets.length > 0 || budgetSel.length > 0) && (
             <ChipMultiSelect
-              label="Бюджеты"
-              options={[...budgets.map((b) => ({ value: b.id, label: b.name })), { value: NO_BUDGET, label: 'Вне бюджетов' }]}
+              label="Конверты"
+              options={[...new Set(budgets.map((b) => b.name))].map((n) => ({ value: n, label: n })).concat({ value: '', label: 'Вне конвертов' })}
               selected={budgetSel}
               onChange={(a) => setArr('budget', a)}
             />

@@ -94,8 +94,8 @@ function knownSig(entity, r) {
       ]);
     case 'budgets':
       return JSON.stringify([
-        r.id, r.name || '', r.currency || '', (r.limits || []).map((l) => [l.month, l.amount]),
-        r.categories || [], r.tags || [], r.rolloverFrom || '', r.order ?? 0, !!r.deleted,
+        r.id, r.name || '', r.month || '', r.amount ?? 0, r.currency || '',
+        r.categories || [], r.tags || [], !!r.rollover, r.carryFrom || '', r.order ?? 0, !!r.deleted,
       ]);
     default:
       return JSON.stringify(r);

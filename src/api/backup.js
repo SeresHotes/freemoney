@@ -31,8 +31,8 @@ export function exportBackup({ baseCurrency, wallets, categories, tags, transact
       category: t.category, tags: t.tags, note: t.note, order: t.order ?? 0,
     })),
     budgets: budgets.map((b) => ({
-      id: b.id, name: b.name, currency: b.currency, limits: b.limits, categories: b.categories,
-      tags: b.tags, rolloverFrom: b.rolloverFrom, order: b.order ?? 0,
+      id: b.id, name: b.name, month: b.month, amount: b.amount, currency: b.currency, categories: b.categories,
+      tags: b.tags, rollover: b.rollover, carryFrom: b.carryFrom, order: b.order ?? 0,
     })),
   };
   downloadFile('freemoney-backup.json', JSON.stringify(payload, null, 2), 'application/json');

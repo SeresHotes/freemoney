@@ -218,7 +218,7 @@ describe('ensureSchema — чистка задвоенных категорий'
 
 describe('бюджеты', () => {
   const tx = { id: 't1', date: '2026-12-01', time: '10:00:00', type: 'expense', amount: -5, category: 'Продукты', wallet: 'Основной', currency: 'RUB', tags: ['поездка'], note: '', budget: 'b1' };
-  const budget = { id: 'b1', name: 'База', currency: 'RUB', limits: [{ month: '2026-12', amount: 100 }], categories: ['Продукты'], tags: ['поездка'], rolloverFrom: '', order: 0 };
+  const budget = { id: 'b1', name: 'База', currency: 'RUB', month: '2026-12', amount: 100, categories: ['Продукты'], tags: ['поездка'], rollover: true, carryFrom: 'b0', order: 0 };
 
   it('сохранение, каскад переименований и удаление tombstone-ом', async () => {
     await initLocalStore();
