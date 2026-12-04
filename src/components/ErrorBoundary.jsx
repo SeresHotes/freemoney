@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { BUILD_LABEL } from '../config';
-import { checkAndApplyUpdate } from './UpdatePrompt';
+import { updateNow } from './UpdatePrompt';
 
 // Если приложение упало при отрисовке — вместо пустого экрана показываем
 // ошибку (по ней можно понять причину) и способы восстановиться. Данные не
@@ -19,7 +19,7 @@ export default class ErrorBoundary extends Component {
   // Подтянуть новую версию (в ней может быть исправление) и перезагрузиться.
   update = () => {
     this.setState({ updating: true });
-    checkAndApplyUpdate();
+    updateNow();
   };
 
   resetCache = async () => {
