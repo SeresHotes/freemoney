@@ -581,6 +581,29 @@ h2 {
   margin-right: 0.35rem;
 }
 
+/* Сворачиваемые чипы (CollapsibleChips): скрытые — вне потока, но с шириной,
+   по ней считается, сколько чипов поместится. */
+.chips-collapse {
+  position: relative;
+}
+.chips-collapse__lead {
+  display: flex;
+}
+.chips-collapse__hidden {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+.chips-collapse .chips-collapse__more {
+  background: transparent;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.legend__toggle {
+  margin: 0.6rem 0 1rem;
+}
+
 /* --- Tags ----------------------------------------------------------------- */
 .tag-input {
   display: flex;

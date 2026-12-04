@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { monthLabel, dayLabel, compactNumber, rangeLabel } from '../utils/format';
+import { sortByUsage } from '../utils/chipRows';
+import { todayIso, monthLabel, dayLabel, compactNumber, rangeLabel } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
 import {
   isIncome, isExpense, matchesFilters, txAmountInBase, flowValue,
@@ -17,6 +18,9 @@ import { buildCategorySeries, categoryColor } from '../utils/chartColors';
 import { DEFAULT_ICON } from '../api/defaults';
 import CategoryIcon from '../components/CategoryIcon';
 import SectionHeader from '../components/SectionHeader';
+
+// Сколько категорий видно под кольцом, пока список не раскрыт (он отсортирован по сумме).
+const LEGEND_TOP = 5;
 
 export default function Stats() {
   const { transactions, categories, wallets, tags, baseCurrency } = useApp();
@@ -85,7 +89,11 @@ export default function Stats() {
     () => activeCategories.filter((c) => c.kind === kind || c.kind === 'both'),
     [activeCategories, kind],
   );
-  const catOptions = useMemo(() => kindCategories.map((c) => ({ value: c.name, label: <><CategoryIcon icon={c.icon} color={c.color} /> {c.name}</> })), [kindCategories]);
+  const catOptions = useMemo(
+    () => sortByUsage(kindCategories, transactions, todayIso())
+      .map((c) => ({ value: c.name, label: <><CategoryIcon icon={c.icon} color={c.color} /> {c.name}</> })),
+    [kindCategories, transactions],
+  );
   const walletOptions = useMemo(() => activeWallets.map((w) => ({ value: w.name, label: w.name })), [activeWallets]);
   const tagOptions = useMemo(() => {
     const set = new Set(tags.filter((t) => !t.archived).map((t) => t.name));
@@ -142,6 +150,11 @@ export default function Stats() {
     return { series: seriesList, catTrend: data };
   }, [scoped, byCategory, colorByCategory, granularity, matchKind, singleWallet, toBase, baseCurrency]);
 
+  // Прятать одну строку под кнопку такой же высоты незачем.
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendLong = byCategory.length > LEGEND_TOP + 1;
+  const legendCollapsed = legendLong && !legendOpen;
+
   const fmt = (v) => formatAmount(v, displayCurrency);
   const periodLabel = rangeLabel(from, to);
 
@@ -161,7 +174,7 @@ export default function Stats() {
         </button>
         {showFilters && (
           <>
-            <ChipMultiSelect label={`Категории ${kindGen}`} options={catOptions} selected={cats} onChange={(a) => setArr('category', a)} />
+            <ChipMultiSelect collapsible label={`Категории ${kindGen}`} options={catOptions} selected={cats} onChange={(a) => setArr('category', a)} />
             {tagOptions.length > 0 && (
               <ChipMultiSelect label="Теги" options={tagOptions} selected={tagSel} onChange={(a) => setArr('tag', a)} />
             )}
@@ -193,7 +206,7 @@ export default function Stats() {
               formatValue={(v) => fmt(v)}
             />
             <ul className="legend">
-              {byCategory.map((c, i) => (
+              {(legendCollapsed ? byCategory.slice(0, LEGEND_TOP) : byCategory).map((c, i) => (
                 <li key={c.name} className="legend__item legend__item--clickable" onClick={() => openCategory(c.name)}>
                   <span className="legend__dot" style={{ background: catColors[i] }} />
                   <span className="legend__name">
@@ -203,6 +216,11 @@ export default function Stats() {
                 </li>
               ))}
             </ul>
+            {legendLong && (
+              <button type="button" className="link-btn-inline legend__toggle" aria-expanded={legendOpen} onClick={() => setLegendOpen((v) => !v)}>
+                {legendOpen ? 'Свернуть ▴' : `Показать все категории (${byCategory.length}) ▾`}
+              </button>
+            )}
           </>
         )}
       </section>
