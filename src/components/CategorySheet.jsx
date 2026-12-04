@@ -10,15 +10,12 @@ export default function CategorySheet({ cat, insight, period, title, formatValue
   const { at, total, ops, bars, avg, trend } = insight;
   const max = Math.max(...bars.map((b) => b.value), 1);
   const color = cat.color || 'var(--accent)';
-  // высота списка — по самому длинному периоду: шторка не прыгает под пальцем,
-  // когда переключаешь столбики
-  const rows = Math.min(8, Math.max(...bars.map((b) => b.count)));
   const round = (v) => formatValue(Math.round(v));
   const note = trend === 'same' ? 'как обычно'
     : trend ? `на ${round(Math.abs(total - avg))} ${trend === 'more' ? 'больше' : 'меньше'} обычного`
       : avg > 0 ? `обычно ${round(avg)} за ${period === 'month' ? 'месяц' : 'год'}` : '';
-  return (
-    <BottomSheet title={title} onClose={onClose}>
+  const header = (
+    <>
       <div className="cat-sheet__head">
         <span className="cat-sheet__icon"><CategoryIcon icon={cat.icon} color={cat.color} /></span>
         <div className="cat-sheet__info">
@@ -27,6 +24,10 @@ export default function CategorySheet({ cat, insight, period, title, formatValue
         <strong className="cat-sheet__sum">{formatValue(total)}</strong>
       </div>
       {note && <div className="muted cat-sheet__note">{note}</div>}
+    </>
+  );
+  return (
+    <BottomSheet title={title} onClose={onClose} full header={header}>
       {bars.length > 1 && (
         <div className="cat-sheet__bars">
           {bars.map((b) => (
@@ -46,7 +47,7 @@ export default function CategorySheet({ cat, insight, period, title, formatValue
       {ops.length > 0 && <div className="muted cat-sheet__title">Операции, сначала крупные</div>}
       {/* прокручиваются только операции; другой столбик — список с начала */}
       <div className="cat-sheet__body" key={at}>
-        <div className="cat-sheet__ops" style={{ minHeight: `${rows * 2.75}rem` }}>
+        <div className="cat-sheet__ops">
           {ops.length === 0 && <p className="muted">Операций нет</p>}
           {ops.map(({ t, value }) => (
             <button key={t.id} className="cat-sheet__op" onClick={() => onOpen(t)}>
