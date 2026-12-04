@@ -1528,7 +1528,7 @@ code {
 }
 .wallet-sheet__box {
   width: 100%;
-  max-width: 480px;
+  max-width: 560px; /* как .app */
   max-height: 70vh;
   display: flex;
   flex-direction: column;
@@ -1539,10 +1539,13 @@ code {
   animation: sheet-up 0.22s ease-out;
   transition: transform 0.2s ease-out;
 }
-/* Почти на весь экран: сверху — небольшой зазор. */
+/* На весь экран, до самого верха. */
 .wallet-sheet__box--full {
-  height: calc(100% - 0.75rem - env(safe-area-inset-top));
+  height: 100%;
   max-height: none;
+  padding-top: env(safe-area-inset-top);
+  border-top: none;
+  border-radius: 0;
 }
 @keyframes sheet-up {
   from {
@@ -1586,6 +1589,13 @@ code {
   background: none;
   border: none;
   cursor: pointer;
+  /* на вид это ручка, а не кнопка: нажатие ничем не подсвечивается */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wallet-sheet__handle:focus:not(:focus-visible) {
+  outline: none;
 }
 .wallet-sheet__handle::before {
   content: '';
@@ -1594,8 +1604,15 @@ code {
   background: var(--surface-2);
   border-radius: 3px;
 }
-.wallet-sheet__handle:active::before {
+/* Во весь экран мимо шторки не тапнуть — ручка огромная: три полоски. */
+.wallet-sheet__box--full .wallet-sheet__handle {
+  height: 56px;
+}
+.wallet-sheet__box--full .wallet-sheet__handle::before {
+  width: 112px;
+  height: 2px;
   background: var(--muted);
+  box-shadow: 0 -9px var(--muted), 0 9px var(--muted); /* ещё две полоски */
 }
 .home-sheet__period {
   flex: 0 0 auto;
@@ -1839,16 +1856,42 @@ code {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* На виду — --cols столбиков; дробная часть — выглядывающий край следующего.
+   Помещаются все — делят ширину, короткая история — по центру. */
 .cat-sheet__bars {
+  --cols: 6.4;
+  --gap: clamp(0.2rem, 1.5vw, 0.5rem);
+  position: relative; /* offsetLeft столбиков — от этого блока */
   flex: 0 0 auto;
   display: flex;
-  gap: clamp(0.2rem, 1.5vw, 0.5rem);
+  justify-content: safe center;
+  gap: var(--gap);
   margin: 1rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.cat-sheet__bars::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 359px) {
+  .cat-sheet__bars {
+    --cols: 5.4;
+  }
+}
+/* Мышь: полоса прокрутки видна — пальцем её не потянешь. */
+@media (hover: hover) and (pointer: fine) {
+  .cat-sheet__bars {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-2) transparent;
+    padding-bottom: 0.4rem;
+  }
 }
 .cat-sheet__col {
-  flex: 1;
+  flex: 1 0 calc((100% - 5 * var(--gap)) / var(--cols));
   min-width: 0;
-  max-width: 72px;
+  max-width: 96px;
   padding: 0;
   background: none;
   border: none;
@@ -1867,6 +1910,7 @@ code {
   width: 100%;
   border-radius: 4px 4px 0 0;
   opacity: 0.4;
+  transition: height 0.2s;
 }
 .cat-sheet__col.is-selected {
   color: var(--text);
