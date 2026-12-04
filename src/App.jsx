@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import NavBar from './components/NavBar';
+import ConfirmDialog from './components/ConfirmDialog';
 import UndoToast from './components/UndoToast';
 import SyncIndicator from './components/SyncIndicator';
 import CategoryTints from './components/CategoryTints';
@@ -98,6 +99,7 @@ function Shell() {
       </main>
       <NavBar />
       <UndoToast />
+      <ConfirmDialog />
       <SyncIndicator />
       <BusyOverlay />
       <SyncSetupRedirect />

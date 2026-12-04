@@ -12,6 +12,7 @@ import { matchesFilters, isDebtWallet, debtBalanceBefore, debtRowLabel } from '.
 import { usePeriod } from '../hooks/usePeriod';
 import ChipMultiSelect from '../components/ChipMultiSelect';
 import PeriodPicker from '../components/PeriodPicker';
+import { confirmDialog } from '../utils/confirm';
 
 const TYPE_OPTIONS = [
   { value: 'expense', label: 'Расходы' },
@@ -138,11 +139,14 @@ export default function Transactions() {
   // Перевод/долг — одна строка на пару. Обычный перевод: «A → B» нейтрально.
   // Долг: своя иконка и подпись (дал/взял/возврат/погашение), сумма — со стороны
   // моего кошелька (ушло «−», пришло «+»).
-  // Свайп влево по строке — «Удалить»: сразу, с плашкой «Отменить»; у перевода
-  // и долга удаляются обе ноги.
-  const deleteAction = (t) => [
-    { label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => deleteTransactionWithUndo(t.id) },
-  ];
+  // Свайп влево по строке — «Удалить»: с подтверждением (what — что именно
+  // удаляем) и плашкой «Отменить»; у перевода и долга удаляются обе ноги.
+  const deleteAction = (t, what) => [{
+    label: 'Удалить', icon: '🗑️', tone: 'danger',
+    onAction: async () => {
+      if (await confirmDialog({ title: 'Удалить операцию?', text: what })) await deleteTransactionWithUndo(t.id);
+    },
+  }];
 
   const renderPairRow = (t) => {
     const pair = pairs.get(t.groupId) || {};
@@ -185,7 +189,7 @@ export default function Transactions() {
     }
 
     return (
-      <SwipeRow key={t.groupId} className="tx-item tx-item--clickable" onClick={() => navigate(to)} actions={deleteAction(t)} full>
+      <SwipeRow key={t.groupId} className="tx-item tx-item--clickable" onClick={() => navigate(to)} actions={deleteAction(t, `${title}${subtitle ? ` (${subtitle})` : ''}: ${amountText}`)}>
         <CategoryIcon icon={icon} className="tx-item__cat-icon" />
         <div className="tx-item__main">
           <span className="tx-item__category">{title}</span>
@@ -215,8 +219,9 @@ export default function Transactions() {
     const title = interest
       ? (t.rate != null ? `Проценты · ${t.rate}%` : 'Проценты')
       : adjust ? 'Корректировка' : `${t.category || 'Без категории'}${refund ? ' · возврат' : ''}`;
+    const amountText = `${positive ? '+' : '−'}${formatAmount(Math.abs(t.amount), t.currency)}`;
     return (
-      <SwipeRow key={t.id} className="tx-item tx-item--clickable" onClick={() => navigate(`/edit/${t.id}`)} actions={deleteAction(t)} full>
+      <SwipeRow key={t.id} className="tx-item tx-item--clickable" onClick={() => navigate(`/edit/${t.id}`)} actions={deleteAction(t, `${title}: ${amountText}`)}>
         <CategoryIcon icon={icon} color={cat?.color} className="tx-item__cat-icon" />
         <div className="tx-item__main">
           <span className="tx-item__category">{title}</span>
@@ -230,7 +235,7 @@ export default function Transactions() {
           )}
         </div>
         <div className="tx-item__right">
-          <span className={`tx-item__amount tx-item__amount--${positive ? 'income' : 'expense'}`}>{positive ? '+' : '−'}{formatAmount(Math.abs(t.amount), t.currency)}</span>
+          <span className={`tx-item__amount tx-item__amount--${positive ? 'income' : 'expense'}`}>{amountText}</span>
           {t.time && <span className="tx-item__date">{t.time.slice(0, 5)}</span>}
         </div>
       </SwipeRow>

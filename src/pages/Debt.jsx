@@ -10,6 +10,7 @@ import { walletBalance, isDebtWallet } from '../utils/finance';
 import { useBalanceChip } from '../hooks/useBalanceChip';
 import { useRateFields } from '../hooks/useRateFields';
 import { parsePositive, stateFromLegs } from '../utils/transferRate';
+import { confirmDialog } from '../utils/confirm';
 
 const NEW = '__new__';
 
@@ -144,7 +145,7 @@ export default function Debt() {
   };
 
   const remove = async () => {
-    if (!window.confirm('Удалить эту запись долга?')) return;
+    if (!(await confirmDialog({ title: 'Удалить эту запись долга?' }))) return;
     setSaving(true);
     try {
       await deleteTransaction(legs[0]?.id);
