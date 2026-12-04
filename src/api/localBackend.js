@@ -13,16 +13,18 @@ import { normalizeTx, normalizeLegacyTx, normalizeArchivable, duplicateCategoryI
 import { hydrateExtra } from './store';
 import { DATA_VERSION, FREE_SIGN_DATA_VERSION, DataTooNewError, checkDataVersion } from './dataVersion';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
+import { normalizeBudget, renameInBudgets } from '../utils/budgets';
 
 const DB_NAME = 'freemoney';
-// v5: стор шаблонов операций (templates).
-const DB_VERSION = 5;
+// v5: стор шаблонов операций (templates). v6: стор бюджетов (budgets).
+const DB_VERSION = 6;
 const STORE_TX = 'transactions';
 const STORE_CAT = 'categories';
 const STORE_WALLET = 'wallets';
 const STORE_TAG = 'tags';
 const STORE_SETTINGS = 'settings';
 const STORE_TEMPLATE = 'templates';
+const STORE_BUDGET = 'budgets';
 const STORE_META = '_meta'; // служебное: снапшот синхронизации и пр.
 // Ключ в _meta: версия данных в этом хранилище (см. api/dataVersion.js).
 const DATA_VERSION_META = 'dataVersion';
@@ -35,8 +37,9 @@ const STORE_BY_ENTITY = {
   tags: STORE_TAG,
   settings: STORE_SETTINGS,
   templates: STORE_TEMPLATE,
+  budgets: STORE_BUDGET,
 };
-const DATA_STORES = [STORE_TX, STORE_CAT, STORE_WALLET, STORE_TAG, STORE_SETTINGS, STORE_TEMPLATE];
+const DATA_STORES = [STORE_TX, STORE_CAT, STORE_WALLET, STORE_TAG, STORE_SETTINGS, STORE_TEMPLATE, STORE_BUDGET];
 
 // v4: кошелёк идентифицируется по имени (keyPath 'name'), поле id упразднено.
 // Смена keyPath требует пересоздания стора. Делаем это НАДЁЖНО в три шага, не
@@ -65,6 +68,7 @@ function openDb() {
       if (!db.objectStoreNames.contains(STORE_SETTINGS)) db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_TEMPLATE)) db.createObjectStore(STORE_TEMPLATE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(STORE_BUDGET)) db.createObjectStore(STORE_BUDGET, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(STORE_WALLET)) {
         db.createObjectStore(STORE_WALLET, { keyPath: 'name' });
       } else if (request.transaction.objectStore(STORE_WALLET).keyPath !== 'name') {
@@ -160,6 +164,14 @@ async function renameInTemplateStore(db, field, oldName, newName) {
   const all = await reqToPromise(s.getAll());
   for (const t of renameInTemplates(all, field, oldName, newName)) {
     await reqToPromise(s.put({ ...t, updatedAt: nowStamp() }));
+  }
+}
+// То же для фильтров бюджетов. field: 'categories' | 'tags'.
+async function renameInBudgetStore(db, field, oldName, newName) {
+  const s = store(db, STORE_BUDGET, 'readwrite');
+  const all = await reqToPromise(s.getAll());
+  for (const b of renameInBudgets(all, field, oldName, newName)) {
+    await reqToPromise(s.put({ ...b, updatedAt: nowStamp() }));
   }
 }
 // Кошелёк на чтении: kind по умолчанию + отбрасываем упразднённую ставку rate,
@@ -271,9 +283,10 @@ export async function setMeta(key, value) {
 // Полный дамп всех сущностей ВКЛЮЧАЯ tombstones и updatedAt — сырьё для мерджа.
 export async function rawDump() {
   const db = await openDb();
-  const [txs, cats, wls, tgs, settings, tpls] = await Promise.all([
+  const [txs, cats, wls, tgs, settings, tpls, bdg] = await Promise.all([
     getAll(db, STORE_TX), getAll(db, STORE_CAT), getAll(db, STORE_WALLET),
     getAll(db, STORE_TAG), getAll(db, STORE_SETTINGS), getAll(db, STORE_TEMPLATE),
+    getAll(db, STORE_BUDGET),
   ]);
   db.close();
   // Нормализуем на чтении: sync сравнивает содержимое по contentSig, поэтому
@@ -285,6 +298,7 @@ export async function rawDump() {
     tags: tgs.map(normalizeArchivable),
     settings,
     templates: tpls.map(normalizeTemplate),
+    budgets: bdg.map(normalizeBudget),
   };
 }
 
@@ -344,9 +358,9 @@ export async function rekeyRecords(entity, items) {
 }
 
 // Полностью заменить локальные данные (принять таблицу как есть — «pristine adopt»).
-export async function replaceAllData({ transactions, categories, wallets, tags, settings, templates }) {
+export async function replaceAllData({ transactions, categories, wallets, tags, settings, templates, budgets }) {
   const db = await openDb();
-  const byEntity = { transactions, categories, wallets, tags, settings, templates };
+  const byEntity = { transactions, categories, wallets, tags, settings, templates, budgets };
   for (const [entity, records] of Object.entries(byEntity)) {
     const name = STORE_BY_ENTITY[entity];
     const s = store(db, name, 'readwrite');
@@ -483,9 +497,10 @@ export function createLocalBackend() {
     // Всё сразу для UI: tombstones отфильтрованы.
     fetchAll: async () => {
       const db = await openDb();
-      const [txs, cats, wls, tgs, settings, tpls] = await Promise.all([
+      const [txs, cats, wls, tgs, settings, tpls, bdg] = await Promise.all([
         getAll(db, STORE_TX), getAll(db, STORE_CAT), getAll(db, STORE_WALLET),
         getAll(db, STORE_TAG), getAll(db, STORE_SETTINGS), getAll(db, STORE_TEMPLATE),
+        getAll(db, STORE_BUDGET),
       ]);
       db.close();
       return {
@@ -501,6 +516,7 @@ export function createLocalBackend() {
         tags: tgs.filter(isLive).map((r) => ({ name: r.name, archived: r.archived ?? (r.status === 'archived') })),
         settings: Object.fromEntries(settings.filter(isLive).map((r) => [r.key, r.value])),
         templates: sortTemplates(tpls.map(normalizeTemplate)),
+        budgets: sortTemplates(bdg.map(normalizeBudget)),
       };
     },
 
@@ -629,6 +645,7 @@ export function createLocalBackend() {
         }
       }
       await renameInTemplateStore(db, 'category', oldName, newName);
+      await renameInBudgetStore(db, 'categories', oldName, newName);
       db.close();
     },
 
@@ -719,6 +736,7 @@ export function createLocalBackend() {
         }
       }
       await renameInTemplateStore(db, 'tags', oldName, newName);
+      await renameInBudgetStore(db, 'tags', oldName, newName);
       db.close();
     },
 
@@ -753,6 +771,24 @@ export function createLocalBackend() {
       const s = store(db, STORE_TEMPLATE, 'readwrite');
       const t = await reqToPromise(s.get(id));
       if (t) await reqToPromise(s.put({ ...t, deleted: true, updatedAt: nowStamp() }));
+      db.close();
+    },
+
+    // --- Бюджеты (см. utils/budgets.js): upsert по id, удаление — tombstone ---
+    saveBudget: async (b) => {
+      const db = await openDb();
+      const cur = await reqToPromise(store(db, STORE_BUDGET).get(b.id));
+      const h = cur && hydrateExtra('budgets', cur);
+      const keep = h?.extra && !b.extra ? { extra: h.extra, extraFrom: h.extraFrom } : {};
+      await putStamped(db, STORE_BUDGET, { ...normalizeBudget(b), ...keep, deleted: false });
+      db.close();
+    },
+
+    deleteBudget: async (id) => {
+      const db = await openDb();
+      const s = store(db, STORE_BUDGET, 'readwrite');
+      const b = await reqToPromise(s.get(id));
+      if (b) await reqToPromise(s.put({ ...b, deleted: true, updatedAt: nowStamp() }));
       db.close();
     },
   };

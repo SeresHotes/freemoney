@@ -9,7 +9,7 @@ import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVe
 // checkDataVersion(data.version, …, VERSION) ниже).
 const VERSION = 3;
 
-export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [] }) {
+export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [], budgets = [] }) {
   const payload = {
     app: 'freemoney',
     version: VERSION,
@@ -22,11 +22,15 @@ export function exportBackup({ baseCurrency, wallets, categories, tags, transact
       id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category,
       note: t.note, tags: t.tags, wallet: t.wallet, currency: t.currency,
       origAmount: t.origAmount, origCurrency: t.origCurrency, groupId: t.groupId,
-      time: t.time || '', rate: t.rate ?? null,
+      time: t.time || '', rate: t.rate ?? null, budget: t.budget || '',
     })),
     templates: templates.map((t) => ({
       id: t.id, name: t.name, type: t.type, wallet: t.wallet, currency: t.currency, amount: t.amount,
       category: t.category, tags: t.tags, note: t.note, order: t.order ?? 0,
+    })),
+    budgets: budgets.map((b) => ({
+      id: b.id, name: b.name, currency: b.currency, limits: b.limits, categories: b.categories,
+      tags: b.tags, rolloverFrom: b.rolloverFrom, order: b.order ?? 0,
     })),
   };
   downloadFile('freemoney-backup.json', JSON.stringify(payload, null, 2), 'application/json');
@@ -45,7 +49,7 @@ export async function importBackup(text, backend, current) {
   // Бэкап до свободного знака расхода/дохода — знак приводим по типу.
   const legacySign = (Number(data.dataVersion) || 0) < FREE_SIGN_DATA_VERSION;
 
-  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, deleted: 0, templates: 0 };
+  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, deleted: 0, templates: 0, budgets: 0 };
 
   // Кошельки — по имени (upsert). Для старых бэкапов (с полем id и t.wallet=id)
   // строим карту old.id → имя, чтобы перевести ссылки операций на имя кошелька.
@@ -135,6 +139,13 @@ export async function importBackup(text, backend, current) {
     if (!t?.id || !t.name) continue;
     await backend.saveTemplate(t);
     result.templates += 1;
+  }
+
+  // Бюджеты — по id (upsert). В бэкапах до появления бюджетов поля нет.
+  for (const b of data.budgets || []) {
+    if (!b?.id || !b.name) continue;
+    await backend.saveBudget(b);
+    result.budgets += 1;
   }
 
   // Базовая валюта.

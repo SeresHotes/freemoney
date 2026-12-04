@@ -6,7 +6,7 @@ const meta = { rows: [] };
 const calls = [];
 vi.mock('./sheets', () => ({
   getSpreadsheetMeta: vi.fn(async () => ({
-    sheets: ['Transactions', 'Categories', 'Wallets', 'Tags', 'Settings', 'Templates', '_Meta']
+    sheets: ['Transactions', 'Categories', 'Wallets', 'Tags', 'Settings', 'Templates', 'Budgets', '_Meta']
       .map((title) => ({ properties: { title } })),
   })),
   getValues: vi.fn(async () => meta.rows),
@@ -53,6 +53,14 @@ describe('ensureSyncSchema: таблица новее приложения', () 
     expect(calls).toContainEqual(['update', '_Meta!A1:B3', [
       ['key', 'value'], ['schemaVersion', String(SCHEMA_VERSION)], ['dataVersion', String(DATA_VERSION)],
     ]]);
+  });
+  it('таблица до бюджетов (схема 6, данные 2) получает шапки и новые версии', async () => {
+    meta.rows = [['schemaVersion', '6'], ['dataVersion', '2']];
+    await ensureSyncSchema('id');
+    expect(calls[0]).toEqual(['batch']);
+    expect(calls.at(-1)).toEqual(
+      ['update', '_Meta!A1:B3', [['key', 'value'], ['schemaVersion', '7'], ['dataVersion', String(DATA_VERSION)]]],
+    );
   });
   it('актуальная таблица — без записи', async () => {
     meta.rows = [['schemaVersion', String(SCHEMA_VERSION)], ['dataVersion', String(DATA_VERSION)]];

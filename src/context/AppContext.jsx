@@ -22,6 +22,7 @@ import { assignMissingColors, pickColor } from '../utils/categoryColors';
 import { migrateIcon } from '../utils/legacyIcons';
 import { DEFAULT_ICON_STYLE, SERVICE_ICONS, ensureArt, iconStyleOf } from '../utils/emojiArt';
 import { normalizeTemplate, placeTemplate, renameInTemplates, sortTemplates } from '../utils/templates';
+import { normalizeBudget, renameInBudgets } from '../utils/budgets';
 import { normalizeNavTabs, serializeNavTabs } from '../utils/navTabs';
 
 const AppContext = createContext(null);
@@ -47,6 +48,9 @@ export function AppProvider({ children }) {
   // Свежий список шаблонов — для «Отменить» удаление (колбэк живёт дольше рендера).
   const templatesRef = useRef(templates);
   templatesRef.current = templates;
+  const [budgets, setBudgets] = useState([]); // по порядку = по приоритету (utils/budgets.js)
+  const budgetsRef = useRef(budgets);
+  budgetsRef.current = budgets;
   // Плашка «… · Отменить» (UndoToast): { id, text, undo } | null.
   const [undoToast, setUndoToast] = useState(null);
   const [baseCurrency, setBaseCurrency] = useState(DEFAULT_BASE_CURRENCY);
@@ -104,7 +108,7 @@ export function AppProvider({ children }) {
 
   // Загрузка всех данных с нормализацией операций (кошелёк/валюта по умолчанию).
   const loadData = useCallback(async (backend) => {
-    const { categories: fetchedCats, transactions: txs, wallets: wls, tags: tgs, settings, templates: tpls } =
+    const { categories: fetchedCats, transactions: txs, wallets: wls, tags: tgs, settings, templates: tpls, budgets: bdg } =
       await backend.fetchAll();
     // Категориям без цвета (старые данные, импорт, чужое устройство) — раздаём
     // случайные свободные цвета и сохраняем, чтобы цвет больше не менялся.
@@ -140,6 +144,7 @@ export function AppProvider({ children }) {
     setWallets(wls);
     setTags(tgs);
     setTemplates(tpls || []);
+    setBudgets(bdg || []);
     setBaseCurrency(base);
     setTransactions(normalized);
   }, []);
@@ -652,6 +657,7 @@ export function AppProvider({ children }) {
             prev.map((t) => (t.category === oldName ? { ...t, category: patch.name } : t)),
           );
           setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'category', oldName, patch.name)));
+          setBudgets((prev) => replaceIn(prev, renameInBudgets(prev, 'categories', oldName, patch.name)));
         }
         setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
       }),
@@ -753,6 +759,7 @@ export function AppProvider({ children }) {
         )),
       );
       setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'tags', oldName, newName)));
+      setBudgets((prev) => replaceIn(prev, renameInBudgets(prev, 'tags', oldName, newName)));
     }),
     [mutate],
   );
@@ -820,6 +827,62 @@ export function AppProvider({ children }) {
     [mutate],
   );
 
+  // --- Бюджеты --------------------------------------------------------------
+  // Порядок и «Отменить» — как у шаблонов (sortTemplates/placeTemplate смотрят
+  // только на order, name и deleted). Новый бюджет встаёт в конец.
+  const saveBudget = useCallback(
+    (budget) =>
+      mutate(async () => {
+        const list = budgetsRef.current;
+        const order = budget.id ? budget.order : list.reduce((m, b) => Math.max(m, (b.order ?? 0) + 1), 0);
+        const rec = normalizeBudget({ ...budget, id: budget.id || newId(), order });
+        await backendRef.current.saveBudget(rec);
+        setBudgets((prev) => sortTemplates([...prev.filter((b) => b.id !== rec.id), rec]));
+        return rec;
+      }),
+    [mutate],
+  );
+
+  const placeBudgetAt = useCallback(
+    (id, index) =>
+      mutate(async () => {
+        const { list, changed } = placeTemplate(budgetsRef.current, id, index);
+        if (!changed.length) return;
+        setBudgets(list);
+        for (const b of changed) await backendRef.current.saveBudget(b);
+      }),
+    [mutate],
+  );
+
+  const restoreBudget = useCallback(
+    (rec, index) =>
+      mutate(async () => {
+        const { list, changed } = placeTemplate(
+          [...budgetsRef.current.filter((b) => b.id !== rec.id), { ...rec, deleted: false }], rec.id, index,
+        );
+        const restored = list.find((b) => b.id === rec.id);
+        for (const b of changed) if (b !== restored) await backendRef.current.saveBudget(b);
+        await backendRef.current.saveBudget(restored);
+        setBudgets(list);
+      }),
+    [mutate],
+  );
+
+  // Операции с этим бюджетом, выбранным руками, не трогаем: без него они считаются
+  // автоматически, а «Отменить» вернёт всё как было.
+  const deleteBudget = useCallback(
+    (id) =>
+      mutate(async () => {
+        const index = budgetsRef.current.findIndex((b) => b.id === id);
+        const rec = budgetsRef.current[index];
+        if (!rec) return;
+        await backendRef.current.deleteBudget(id);
+        setBudgets((prev) => prev.filter((b) => b.id !== id));
+        showUndo(`Бюджет «${rec.name}» удалён`, () => restoreBudget(rec, index));
+      }),
+    [mutate, showUndo, restoreBudget],
+  );
+
   // --- Настройки ------------------------------------------------------------
   const setBaseCurrencyPref = useCallback(
     (currency) =>
@@ -855,8 +918,8 @@ export function AppProvider({ children }) {
 
   // --- Резервная копия (единый JSON) ----------------------------------------
   const exportAll = useCallback(
-    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates }),
-    [baseCurrency, wallets, categories, tags, transactions, templates],
+    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates, budgets }),
+    [baseCurrency, wallets, categories, tags, transactions, templates, budgets],
   );
 
   const importAll = useCallback(
@@ -937,6 +1000,7 @@ export function AppProvider({ children }) {
     wallets,
     tags,
     templates,
+    budgets,
     baseCurrency,
     iconStyle,
     setIconStylePref,
@@ -985,6 +1049,9 @@ export function AppProvider({ children }) {
     saveTemplate,
     deleteTemplate,
     placeTemplateAt,
+    saveBudget,
+    deleteBudget,
+    placeBudgetAt,
     undoToast,
     showUndo,
     dismissUndo,

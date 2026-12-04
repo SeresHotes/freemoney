@@ -9,6 +9,7 @@ import { formatAmount } from '../utils/currencies';
 import { sortByUsage } from '../utils/chipRows';
 import { monthKey, monthLabel, dayHeading, todayIso } from '../utils/format';
 import { matchesFilters, isDebtWallet, debtBalanceBefore, debtRowLabel } from '../utils/finance';
+import { NO_BUDGET, budgetOf } from '../utils/budgets';
 import { usePeriod } from '../hooks/usePeriod';
 import ChipMultiSelect from '../components/ChipMultiSelect';
 import PeriodPicker from '../components/PeriodPicker';
@@ -22,7 +23,7 @@ const TYPE_OPTIONS = [
 ];
 
 export default function Transactions() {
-  const { transactions, categories, wallets, tags, deleteTransactionWithUndo } = useApp();
+  const { transactions, categories, wallets, tags, budgets, deleteTransactionWithUndo } = useApp();
   const navigate = useNavigate();
   // Фильтры храним в URL, чтобы они сохранялись при переходе к операции и назад.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,6 +32,7 @@ export default function Transactions() {
   const cats = searchParams.getAll('category');
   const wals = searchParams.getAll('wallet');
   const tagSel = searchParams.getAll('tag');
+  const budgetSel = searchParams.getAll('budget'); // id бюджетов и NO_BUDGET
   const query = searchParams.get('q') || '';
 
   // Период по умолчанию — всё время (без фильтра по датам).
@@ -89,6 +91,8 @@ export default function Transactions() {
     const f = { types, categories: cats, tags: tagSel, wallets: wals, from, to };
     return transactions
       .filter((t) => matchesFilters(t, f))
+      .filter((t) => !budgetSel.length
+        || (t.type === 'expense' && budgetSel.includes(budgetOf(t, budgets)?.id || NO_BUDGET)))
       .filter((t) => {
         if (!q) return true;
         const noteHit = (t.note || '').toLowerCase().includes(q);
@@ -101,9 +105,9 @@ export default function Transactions() {
         const kb = `${b.date} ${b.time || ''}`;
         return ka < kb ? 1 : ka > kb ? -1 : 0;
       });
-  }, [transactions, query, types, cats, tagSel, wals, from, to]);
+  }, [transactions, query, types, cats, tagSel, wals, budgetSel, budgets, from, to]);
 
-  const activeCount = types.length + cats.length + tagSel.length + wals.length + (periodActive ? 1 : 0);
+  const activeCount = types.length + cats.length + tagSel.length + wals.length + budgetSel.length + (periodActive ? 1 : 0);
   const clear = () => setSearchParams({}, { replace: true });
 
   // Число видимых строк: пара ног перевода/долга считается как одна.
@@ -262,6 +266,14 @@ export default function Transactions() {
           <ChipMultiSelect label="Кошельки" options={walletOptions} selected={wals} onChange={(a) => setArr('wallet', a)} />
           {tagOptions.length > 0 && (
             <ChipMultiSelect label="Теги" options={tagOptions} selected={tagSel} onChange={(a) => setArr('tag', a)} />
+          )}
+          {(budgets.length > 0 || budgetSel.length > 0) && (
+            <ChipMultiSelect
+              label="Бюджеты"
+              options={[...budgets.map((b) => ({ value: b.id, label: b.name })), { value: NO_BUDGET, label: 'Вне бюджетов' }]}
+              selected={budgetSel}
+              onChange={(a) => setArr('budget', a)}
+            />
           )}
           <PeriodPicker period={period} />
           {activeCount > 0 && <button className="link-btn-inline" onClick={clear}>Сбросить фильтры</button>}

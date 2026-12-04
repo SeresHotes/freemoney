@@ -215,3 +215,25 @@ describe('ensureSchema — чистка задвоенных категорий'
     expect((await rawDump()).categories).toEqual(first);
   });
 });
+
+describe('бюджеты', () => {
+  const tx = { id: 't1', date: '2026-12-01', time: '10:00:00', type: 'expense', amount: -5, category: 'Продукты', wallet: 'Основной', currency: 'RUB', tags: ['поездка'], note: '', budget: 'b1' };
+  const budget = { id: 'b1', name: 'База', currency: 'RUB', limits: [{ month: '2026-12', amount: 100 }], categories: ['Продукты'], tags: ['поездка'], rolloverFrom: '', order: 0 };
+
+  it('сохранение, каскад переименований и удаление tombstone-ом', async () => {
+    await initLocalStore();
+    const backend = createLocalBackend();
+    await backend.ensureSchema();
+    await backend.addTag('поездка');
+    await backend.addTransaction(tx);
+    await backend.saveBudget(budget);
+    await backend.renameCategory('Продукты', 'Еда');
+    await backend.renameTag('поездка', 'trip');
+    const all = await backend.fetchAll();
+    expect(all.budgets).toEqual([expect.objectContaining({ ...budget, categories: ['Еда'], tags: ['trip'] })]);
+    expect(all.transactions[0].budget).toBe('b1');
+    await backend.deleteBudget('b1');
+    expect((await backend.fetchAll()).budgets).toEqual([]);
+    expect((await rawDump()).budgets[0].deleted).toBe(true);
+  });
+});

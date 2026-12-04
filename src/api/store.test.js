@@ -86,3 +86,22 @@ describe('store: лист Templates', () => {
     ]);
   });
 });
+
+describe('store: лист Budgets и колонка budget', () => {
+  it('круг чтение → запись сохраняет строки', async () => {
+    const budget = ['b1', 'Путешествия', 'USD', '2026-10: 800\n2026-12: 950', 'Аренда, коммуналка\nЕда', 'поездка', '2026-10', 0, '2026-01-01 10:00:00', ''];
+    const tx = (id, b) => [id, '2026-12-01 10:00:00', 'expense', -5, 'Еда', '', '', 'Карта', 'USD', '', '', '', '', '2026-01-01 10:00:00', '', b];
+    sheets.Budgets = [['id'], budget];
+    sheets.Transactions = [['id'], tx('t1', 'b1'), tx('t2', '').slice(0, 14)];
+    const data = await fetchAllForSync('id');
+    expect(data.budgets[0]).toMatchObject({
+      limits: [{ month: '2026-10', amount: 800 }, { month: '2026-12', amount: 950 }],
+      categories: ['Аренда, коммуналка', 'Еда'], tags: ['поездка'], rolloverFrom: '2026-10',
+    });
+    expect(data.transactions.map((t) => t.budget)).toEqual(['b1', '']);
+    await overwriteEntity('id', 'budgets', data.budgets);
+    await overwriteEntity('id', 'transactions', data.transactions);
+    expect(sheets.Budgets[1]).toEqual(budget);
+    expect(sheets.Transactions.slice(1)).toEqual([tx('t1', 'b1'), tx('t2', '')]);
+  });
+});

@@ -9,7 +9,7 @@
 // сравнением со снапшотом прошлой синхронизации и считаются свежими.
 //
 // Идентичность сущностей:
-//   transactions, templates — по стабильному id;
+//   transactions, templates, budgets — по стабильному id;
 //   wallets/tags/settings — по имени/ключу; tx ссылается на кошелёк/тег по
 //     имени, поэтому переименование каскадится в операции, а старое имя уходит
 //     tombstone'ом (см. renameWallet/renameTag).
@@ -30,7 +30,7 @@ import { rawDump, applyRecords, rekeyRecords, replaceAllData, getMeta, setMeta, 
 import { nowStamp, newId } from '../utils/format';
 import { DEFAULT_CATEGORIES } from './defaults';
 
-const ENTITIES = ['transactions', 'categories', 'wallets', 'tags', 'settings', 'templates'];
+const ENTITIES = ['transactions', 'categories', 'wallets', 'tags', 'settings', 'templates', 'budgets'];
 
 // Устаревшие служебные ключи настроек (флаги давно отработавших миграций).
 // Разово вычищаем их из листа и локального стора при синке; после этого
@@ -47,6 +47,7 @@ const KEY = {
   tags: (r) => (r.name || '').trim(),
   settings: (r) => r.key,
   templates: (r) => r.id,
+  budgets: (r) => r.id,
 };
 
 // Ключ снапшота (для детекта ручных правок листа между синками). У категорий —
@@ -74,6 +75,8 @@ function knownSig(entity, r) {
         [...(r.tags || [])].map((t) => t.trim()).filter(Boolean).sort(),
         r.wallet || '', r.currency || '', r.origAmount ?? null, r.origCurrency || '',
         r.groupId || '', r.rate ?? null, !!r.deleted,
+        // только заданный — подпись прежних операций совпадает со старыми снапшотами
+        ...(r.budget ? [r.budget] : []),
       ]);
     case 'categories':
       return JSON.stringify([r.name, r.kind || 'both', !!r.archived, r.icon || '', r.order ?? 0, !!r.deleted, r.color || '']);
@@ -88,6 +91,11 @@ function knownSig(entity, r) {
         r.id, r.name || '', r.type || 'expense', r.wallet || '', r.currency || '', r.amount ?? null,
         r.category || '', [...(r.tags || [])].map((t) => t.trim()).filter(Boolean).sort(), r.note || '',
         r.order ?? 0, !!r.deleted,
+      ]);
+    case 'budgets':
+      return JSON.stringify([
+        r.id, r.name || '', r.currency || '', (r.limits || []).map((l) => [l.month, l.amount]),
+        r.categories || [], r.tags || [], r.rolloverFrom || '', r.order ?? 0, !!r.deleted,
       ]);
     default:
       return JSON.stringify(r);
@@ -274,6 +282,7 @@ export async function syncNow(spreadsheetId) {
     live(local.transactions) === 0 &&
     live(local.tags) === 0 &&
     live(local.templates) === 0 &&
+    live(local.budgets) === 0 &&
     live(local.wallets) <= 1 &&
     live(local.categories) <= DEFAULT_CATEGORIES.length;
   const firstSync = !(await getMeta('lastSync'));
