@@ -22,7 +22,7 @@ import { assignMissingColors, pickColor } from '../utils/categoryColors';
 import { migrateIcon } from '../utils/legacyIcons';
 import { DEFAULT_ICON_STYLE, SERVICE_ICONS, ensureArt, iconStyleOf } from '../utils/emojiArt';
 import { normalizeTemplate, placeTemplate, renameInTemplates, sortTemplates } from '../utils/templates';
-import { normalizeBudget, renameInBudgets } from '../utils/budgets';
+import { normalizeBudget, normalizeShift, renameInBudgets } from '../utils/budgets';
 import { normalizeNavTabs, serializeNavTabs } from '../utils/navTabs';
 
 const AppContext = createContext(null);
@@ -55,6 +55,7 @@ export function AppProvider({ children }) {
   const [undoToast, setUndoToast] = useState(null);
   const [baseCurrency, setBaseCurrency] = useState(DEFAULT_BASE_CURRENCY);
   const [iconStyle, setIconStyle] = useState(DEFAULT_ICON_STYLE);
+  const [budgetShift, setBudgetShift] = useState(0); // сдвиг бюджетного месяца, дней
   // Разделы нижнего меню (см. utils/navTabs.js).
   const [navTabs, setNavTabs] = useState(() => normalizeNavTabs());
   const [error, setError] = useState(null);
@@ -128,6 +129,7 @@ export function AppProvider({ children }) {
     await ensureArt(style, [...cats.map((c) => c.icon), ...SERVICE_ICONS]);
     setIconStyle(style);
     setNavTabs(normalizeNavTabs(settings.navTabs));
+    setBudgetShift(normalizeShift(settings.budgetShift));
     const base = settings.baseCurrency || DEFAULT_BASE_CURRENCY;
     const defaultWallet = wls.find((w) => !w.archived) || wls[0];
     const walletCurrency = Object.fromEntries(wls.map((w) => [w.name, w.currency]));
@@ -905,6 +907,16 @@ export function AppProvider({ children }) {
     [mutate, categories],
   );
 
+  const setBudgetShiftPref = useCallback(
+    (days) =>
+      mutate(async () => {
+        const next = normalizeShift(days);
+        await backendRef.current.setSetting('budgetShift', String(next));
+        setBudgetShift(next);
+      }),
+    [mutate],
+  );
+
   // Разделы нижнего меню: порядок и выбор (синхронизируется, как iconStyle).
   const setNavTabsPref = useCallback(
     (ids) =>
@@ -918,8 +930,8 @@ export function AppProvider({ children }) {
 
   // --- Резервная копия (единый JSON) ----------------------------------------
   const exportAll = useCallback(
-    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates, budgets }),
-    [baseCurrency, wallets, categories, tags, transactions, templates, budgets],
+    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates, budgets, budgetShift }),
+    [baseCurrency, wallets, categories, tags, transactions, templates, budgets, budgetShift],
   );
 
   const importAll = useCallback(
@@ -1001,6 +1013,8 @@ export function AppProvider({ children }) {
     tags,
     templates,
     budgets,
+    budgetShift,
+    setBudgetShiftPref,
     baseCurrency,
     iconStyle,
     setIconStylePref,

@@ -2,6 +2,7 @@
 
 import { downloadFile } from '../utils/csv';
 import { isArchived, normalizeLegacyTx } from '../utils/model';
+import { normalizeShift } from '../utils/budgets';
 import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // Формат файла. v3: операция с deleted: true — удаление (старые версии приложения,
@@ -9,12 +10,13 @@ import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVe
 // checkDataVersion(data.version, …, VERSION) ниже).
 const VERSION = 3;
 
-export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [], budgets = [] }) {
+export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [], budgets = [], budgetShift = 0 }) {
   const payload = {
     app: 'freemoney',
     version: VERSION,
     dataVersion: DATA_VERSION,
     baseCurrency,
+    budgetShift,
     wallets: wallets.map((w) => ({ name: w.name, currency: w.currency, archived: !!w.archived, kind: w.kind || 'cash' })),
     categories: categories.map((c) => ({ name: c.name, kind: c.kind, archived: !!c.archived, icon: c.icon, color: c.color || '' })),
     tags: tags.map((t) => (typeof t === 'string' ? { name: t, archived: false } : { name: t.name, archived: !!t.archived })),
@@ -150,6 +152,7 @@ export async function importBackup(text, backend, current) {
 
   // Базовая валюта.
   if (data.baseCurrency) await backend.setSetting('baseCurrency', data.baseCurrency);
+  if (data.budgetShift != null) await backend.setSetting('budgetShift', String(normalizeShift(data.budgetShift)));
 
   return result;
 }

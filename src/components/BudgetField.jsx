@@ -2,19 +2,19 @@ import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { useBaseRates } from '../hooks/useBaseRates';
 import { formatAmount } from '../utils/currencies';
-import { monthKey, monthLabel } from '../utils/format';
-import { NO_BUDGET, autoBudget, budgetMonth, budgetOf } from '../utils/budgets';
+import { monthLabel } from '../utils/format';
+import { NO_BUDGET, autoBudget, budgetMonth, budgetMonthKey, budgetOf } from '../utils/budgets';
 
 // Бюджет расхода в форме операции: по умолчанию — выбранный автоматически (по
 // категории и тегам), в списке можно указать другой или «Без бюджета».
 // value — tx.budget ('' — автоматически). Под списком — сколько осталось в месяце.
 export default function BudgetField({ value, onChange, category, tags, date }) {
-  const { budgets, transactions, baseCurrency } = useApp();
+  const { budgets, transactions, baseCurrency, budgetShift } = useApp();
   const { toBase } = useBaseRates(baseCurrency);
-  const month = monthKey(date);
+  const month = budgetMonthKey(date, budgetShift);
   const { byId } = useMemo(
-    () => budgetMonth(budgets, transactions, month, toBase, baseCurrency),
-    [budgets, transactions, month, toBase, baseCurrency],
+    () => budgetMonth(budgets, transactions, month, toBase, baseCurrency, budgetShift),
+    [budgets, transactions, month, toBase, baseCurrency, budgetShift],
   );
 
   const draft = { type: 'expense', category, tags, budget: value };

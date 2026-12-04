@@ -6,30 +6,36 @@ import { useApp } from '../context/AppContext';
 import { useBaseRates } from '../hooks/useBaseRates';
 import { moveItem, useDragSort } from '../hooks/useDragSort';
 import { formatAmount } from '../utils/currencies';
-import { monthKey, monthLabel, monthRange, shiftMonth, todayIso } from '../utils/format';
-import { NO_BUDGET, budgetMonth } from '../utils/budgets';
+import { monthLabel, shiftMonth, todayIso } from '../utils/format';
+import { MAX_SHIFT, NO_BUDGET, budgetMonth, budgetMonthKey, budgetMonthRange } from '../utils/budgets';
+
+const SHIFTS = Array.from({ length: 2 * MAX_SHIFT + 1 }, (_, i) => i - MAX_SHIFT);
+const shiftLabel = (n) => (n === 0 ? 'Без сдвига' : `${n > 0 ? '+' : '−'}${Math.abs(n)} дн.`);
+// «26 нояб.»
+const shortDay = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
 // Бюджеты за месяц. Порядок строк = приоритет: расход идёт в первый подходящий
 // бюджет (utils/budgets.js), меняется перетаскиванием за ⠿. Тап по строке —
 // операции этого бюджета за месяц, правка и удаление — в свайпе (как у кошельков).
 export default function Budgets() {
-  const { budgets, transactions, baseCurrency, placeBudgetAt, deleteBudget } = useApp();
+  const { budgets, transactions, baseCurrency, budgetShift, setBudgetShiftPref, placeBudgetAt, deleteBudget } = useApp();
   const { toBase } = useBaseRates(baseCurrency);
   const navigate = useNavigate();
 
   // Месяц — в адресе, чтобы пережить переход к операциям и назад.
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayIso();
-  const curMonth = monthKey(today);
+  const curMonth = budgetMonthKey(today, budgetShift);
   const raw = searchParams.get('month') || '';
   const month = /^\d{4}-\d{2}$/.test(raw) && raw < curMonth ? raw : curMonth;
   const isCurrent = month === curMonth;
   const setMonth = (m) => setSearchParams(m < curMonth ? { month: m } : {}, { replace: true });
-  const daysLeft = Number(monthRange(month).to.slice(8)) - Number(today.slice(8)) + 1;
+  const { from, to } = budgetMonthRange(month, budgetShift);
+  const daysLeft = Math.round((Date.parse(to) - Date.parse(today)) / 86400000) + 1;
 
   const { byId, outside, skipped } = useMemo(
-    () => budgetMonth(budgets, transactions, month, toBase, baseCurrency),
-    [budgets, transactions, month, toBase, baseCurrency],
+    () => budgetMonth(budgets, transactions, month, toBase, baseCurrency, budgetShift),
+    [budgets, transactions, month, toBase, baseCurrency, budgetShift],
   );
 
   const ids = budgets.map((b) => b.id);
@@ -46,8 +52,7 @@ export default function Budgets() {
   });
   const budgetById = new Map(budgets.map((b) => [b.id, b]));
   const openOps = (id) => {
-    const { from, to } = monthRange(month);
-    navigate(`/transactions?${new URLSearchParams({ budget: id, mode: 'month', from, to })}`);
+    navigate(`/transactions?${new URLSearchParams({ budget: id, mode: budgetShift ? 'custom' : 'month', from, to })}`);
   };
 
   return (
@@ -59,6 +64,7 @@ export default function Budgets() {
           <button className="home__month-btn" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
           <div className="budget-month__title">
             <span className="budget-month__name">{monthLabel(month).replace(/\s*г\.?$/, '')}</span>
+            {budgetShift !== 0 && <span className="muted">{shortDay(from)} — {shortDay(to)}</span>}
             {isCurrent && <span className="muted">до конца месяца, дней: {daysLeft}</span>}
           </div>
           <button className="home__month-btn" aria-label="Следующий месяц" disabled={isCurrent} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
@@ -113,6 +119,15 @@ export default function Budgets() {
       {skipped && <p className="muted hint hint--tight">Без части операций: нет курса валюты.</p>}
 
       <button className="btn btn--block btn--primary budget-add" onClick={() => navigate('/budgets/new')}>+ Новый бюджет</button>
+
+      {budgets.length > 0 && (
+        <label className="field budget-shift">
+          <span className="field__label">Сдвиг начала месяца</span>
+          <select className="field__input field__input--select" value={budgetShift} onChange={(e) => setBudgetShiftPref(e.target.value)}>
+            {SHIFTS.map((n) => <option key={n} value={n}>{shiftLabel(n)}</option>)}
+          </select>
+        </label>
+      )}
 
       <p className="muted hint">Расход попадает в первый бюджет, подходящий по фильтру.</p>
     </div>

@@ -18,10 +18,30 @@
 // на лету, поэтому правка фильтра применяется и к прошлым расходам.
 
 import { isExpense, flowValue, txAmountInBase } from './finance';
-import { monthKey, shiftMonth } from './format';
+import { monthKey, monthRange, shiftMonth } from './format';
 
 // tx.budget: '' — автоматически, id бюджета — выбран руками, NO_BUDGET — вне бюджетов.
 export const NO_BUDGET = 'none';
+
+// Сдвиг бюджетного месяца в днях (настройка budgetShift, одна на все бюджеты):
+// «декабрь» при −5 — с 26 ноября по 26 декабря, при +9 — с 10 декабря по 9 января.
+// Сдвигаются обе границы, поэтому при минусе число начала плавает с длиной месяца
+// (за 5 дней до 1-го: 26 ноября, 27 декабря, 24 февраля).
+// Ключи месяцев (limits, rolloverFrom) — имена месяцев, от сдвига не зависят.
+export const MAX_SHIFT = 15;
+export const normalizeShift = (v) => Math.max(-MAX_SHIFT, Math.min(MAX_SHIFT, Math.round(Number(v)) || 0));
+
+function addDays(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+// Бюджетный месяц, в который попадает дата.
+export const budgetMonthKey = (date, shift = 0) => monthKey(date && shift ? addDays(date, -shift) : date);
+// Границы бюджетного месяца (включительно).
+export function budgetMonthRange(month, shift = 0) {
+  const { from, to } = monthRange(month);
+  return { from: addDays(from, shift), to: addDays(to, shift) };
+}
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const names = (list) => (Array.isArray(list)
@@ -87,18 +107,19 @@ export function budgetOf(t, budgets) {
   return (t.budget && budgets.find((b) => b.id === t.budget)) || autoBudget(t, budgets);
 }
 
-// Состояние бюджетов в месяце. toBase(amount, cur) — курсы к базовой валюте base.
+// Состояние бюджетов в бюджетном месяце (shift — его сдвиг). toBase(amount, cur) — курсы к базовой валюте base.
 //   byId: Map id → { limit, carry, available, spent, left } в валюте бюджета
 //         (carry — перенесённый остаток, available = limit + carry);
 //   outside — расходы месяца вне бюджетов, в базовой валюте;
 //   skipped — есть расходы, для которых нет курса (в суммы не вошли).
-export function budgetMonth(budgets, transactions, month, toBase, base) {
+export function budgetMonth(budgets, transactions, month, toBase, base, shift = 0) {
   const acc = new Map(budgets.map((b) => [b.id, { spent: 0, before: 0 }]));
   let outside = 0;
   let skipped = false;
   for (const t of transactions) {
-    const m = monthKey(t.date);
-    if (!isExpense(t) || !m || m > month) continue;
+    if (!isExpense(t)) continue;
+    const m = budgetMonthKey(t.date, shift);
+    if (!m || m > month) continue;
     const b = budgetOf(t, budgets);
     const current = m === month;
     if (!current && !(b?.rolloverFrom && m >= b.rolloverFrom)) continue;

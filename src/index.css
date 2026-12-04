@@ -2652,6 +2652,9 @@ code {
 .budget-add {
   margin-top: 1rem;
 }
+.budget-shift {
+  margin-top: 1rem;
+}
 .budget-edit__note {
   font-size: 0.82rem;
 }

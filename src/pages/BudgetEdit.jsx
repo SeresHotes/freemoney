@@ -7,19 +7,19 @@ import ChipMultiSelect from '../components/ChipMultiSelect';
 import { useApp } from '../context/AppContext';
 import { CURRENCIES } from '../utils/currencies';
 import { sortByUsage } from '../utils/chipRows';
-import { monthKey, todayIso } from '../utils/format';
-import { limitAt, withLimit } from '../utils/budgets';
+import { todayIso } from '../utils/format';
+import { budgetMonthKey, limitAt, withLimit } from '../utils/budgets';
 
 // Создание / правка бюджета (см. utils/budgets.js). Валюта задаётся при создании:
 // лимиты прошлых месяцев записаны в ней.
 export default function BudgetEdit() {
   const { id: idParam } = useParams();
   const navigate = useNavigate();
-  const { budgets, categories, tags: knownTags, transactions, baseCurrency, saveBudget } = useApp();
+  const { budgets, categories, tags: knownTags, transactions, baseCurrency, budgetShift, saveBudget } = useApp();
 
   const editing = idParam != null;
   const current = editing ? budgets.find((b) => b.id === decodeURIComponent(idParam)) : null;
-  const month = monthKey(todayIso());
+  const month = budgetMonthKey(todayIso(), budgetShift);
 
   const [name, setName] = useState(current?.name || '');
   const [amount, setAmount] = useState(current ? String(limitAt(current, month)) : '');

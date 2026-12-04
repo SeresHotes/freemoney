@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   NO_BUDGET, normalizeBudget, autoBudget, budgetOf, budgetMonth, limitAt, withLimit, renameInBudgets,
   encodeLimits, decodeLimits, encodeList, decodeList,
+  normalizeShift, budgetMonthKey, budgetMonthRange,
 } from './budgets';
 
 const mk = (id, extra = {}) => normalizeBudget({ id, name: id, currency: 'USD', limits: [{ month: '2026-10', amount: 100 }], ...extra });
@@ -50,6 +51,29 @@ describe('лимиты по месяцам', () => {
     expect(decodeLimits(encodeLimits(limits))).toEqual(limits);
     expect(decodeList(encodeList(['Аренда, коммуналка', 'Еда']))).toEqual(['Аренда, коммуналка', 'Еда']);
     expect(normalizeBudget({ limits: decodeLimits('мусор\n2026-13: 5\n2026-11: \n2026-10: 7') }).limits).toEqual([{ month: '2026-10', amount: 7 }]);
+  });
+});
+
+describe('сдвиг бюджетного месяца', () => {
+  it('границы и принадлежность дат согласованы, дни не теряются и не двоятся', () => {
+    expect(budgetMonthRange('2026-12', -5)).toEqual({ from: '2026-11-26', to: '2026-12-26' });
+    expect(budgetMonthRange('2026-12', 9)).toEqual({ from: '2026-12-10', to: '2027-01-09' });
+    const next = (iso) => new Date(Date.parse(iso) + 86400000).toISOString().slice(0, 10);
+    for (let s = -15; s <= 15; s += 1) {
+      for (const m of ['2026-12', '2027-01', '2027-02', '2028-02', '2027-03']) {
+        const { from, to } = budgetMonthRange(m, s);
+        expect([budgetMonthKey(from, s), budgetMonthKey(to, s)]).toEqual([m, m]);
+        expect(budgetMonthKey(next(to), s)).not.toBe(m);
+      }
+    }
+  });
+  it('траты и перенос считаются по сдвинутым месяцам', () => {
+    const txs = [tx({ tags: ['поездка'], date: '2026-11-25', amount: -30 }), tx({ tags: ['поездка'], date: '2026-11-26', amount: -7 })];
+    const s = budgetMonth([travel], txs, '2026-12', toBase, 'USD', -5).byId.get('travel');
+    expect(s).toMatchObject({ spent: 7, carry: 170 });
+  });
+  it('мусор и выход за пределы', () => {
+    expect([undefined, '', 'x', '-5', 99, -99].map(normalizeShift)).toEqual([0, 0, 0, -5, 15, -15]);
   });
 });
 
