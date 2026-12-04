@@ -6,12 +6,36 @@ import { ICON_STYLES } from '../utils/emojiArt';
 import { moreSections } from '../utils/navTabs';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { APP_VERSION, CHANNEL, IS_DEV_CHANNEL, SPREADSHEET_TITLE } from '../config';
-import { agoLabel } from '../utils/format';
+import { agoLabel, monthLabel, shortDay, todayIso } from '../utils/format';
+import { MAX_SHIFT, budgetMonthKey, budgetMonthRange } from '../utils/budgets';
 import { downloadTemplateXlsx, downloadTemplateCsv } from '../api/tableImport';
 import { forceUpdate } from '../components/UpdatePrompt';
 import { DATA_VERSION, DataTooNewError } from '../api/dataVersion';
 
 // Версию подставляет сборка (vite define). Локально без vite — 'dev'.
+
+// Сдвиг бюджетного месяца; под списком — что получилось для текущего.
+const SHIFTS = Array.from({ length: 2 * MAX_SHIFT + 1 }, (_, i) => i - MAX_SHIFT);
+const shiftLabel = (n) => (n === 0 ? 'Без сдвига' : `${n > 0 ? '+' : '−'}${Math.abs(n)} дн.`);
+function BudgetShift() {
+  const { budgetShift, setBudgetShiftPref } = useApp();
+  const month = budgetMonthKey(todayIso(), budgetShift);
+  const { from, to } = budgetMonthRange(month, budgetShift);
+  return (
+    <section>
+      <h2 className="section-title">Бюджет</h2>
+      <label className="field">
+        <span className="field__label">Сдвиг начала месяца</span>
+        <select className="field__input field__input--select" value={budgetShift} onChange={(e) => setBudgetShiftPref(e.target.value)}>
+          {SHIFTS.map((n) => <option key={n} value={n}>{shiftLabel(n)}</option>)}
+        </select>
+        {budgetShift !== 0 && (
+          <span className="muted budget-edit__note">{monthLabel(month).replace(/\s*г\.?$/, '')}: {shortDay(from)} — {shortDay(to)}</span>
+        )}
+      </label>
+    </section>
+  );
+}
 
 // Кнопка «Обновить принудительно» — загрузить последнюю версию, не дожидаясь баннера.
 function ForceUpdateButton() {
@@ -475,6 +499,8 @@ export default function Settings() {
           🧭 Нижнее меню
         </button>
       </section>
+
+      <BudgetShift />
 
       <section>
         <h2 className="section-title">Базовая валюта</h2>

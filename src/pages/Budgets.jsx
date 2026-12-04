@@ -6,15 +6,10 @@ import { useApp } from '../context/AppContext';
 import { useBaseRates } from '../hooks/useBaseRates';
 import { moveItem, useDragSort } from '../hooks/useDragSort';
 import { formatAmount } from '../utils/currencies';
-import { monthLabel, shiftMonth, todayIso } from '../utils/format';
+import { monthLabel, shiftMonth, shortDay, todayIso } from '../utils/format';
 import {
-  MAX_SHIFT, MONTH_RE, budgetMonth, budgetMonthKey, budgetMonthRange, budgetsOf, lastBudgetMonth,
+  MONTH_RE, budgetMonth, budgetMonthKey, budgetMonthRange, budgetsOf, lastBudgetMonth,
 } from '../utils/budgets';
-
-const SHIFTS = Array.from({ length: 2 * MAX_SHIFT + 1 }, (_, i) => i - MAX_SHIFT);
-const shiftLabel = (n) => (n === 0 ? 'Без сдвига' : `${n > 0 ? '+' : '−'}${Math.abs(n)} дн.`);
-// «26 нояб.»
-const shortDay = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
 // «ноября»
 const monthGenitive = (month) => new Date(`${month}-01T00:00`)
@@ -25,7 +20,7 @@ const monthGenitive = (month) => new Date(`${month}-01T00:00`)
 // удаление — в свайпе (как у кошельков). Пустой месяц: создать или скопировать прошлый.
 export default function Budgets() {
   const {
-    budgets: allBudgets, transactions, baseCurrency, budgetShift, setBudgetShiftPref,
+    budgets: allBudgets, transactions, baseCurrency, budgetShift,
     placeBudgetAt, deleteBudget, copyBudgetMonth, budgetAlert, dismissBudgetAlert,
   } = useApp();
   const { toBase } = useBaseRates(baseCurrency);
@@ -148,13 +143,6 @@ export default function Budgets() {
       {skipped && <p className="muted hint hint--tight">Без части операций: нет курса валюты.</p>}
 
       <button className="btn btn--block btn--primary budget-add" onClick={() => navigate(`/budgets/new?month=${month}`)}>+ Новый конверт</button>
-
-      <label className="field budget-shift">
-        <span className="field__label">Сдвиг начала месяца</span>
-        <select className="field__input field__input--select" value={budgetShift} onChange={(e) => setBudgetShiftPref(e.target.value)}>
-          {SHIFTS.map((n) => <option key={n} value={n}>{shiftLabel(n)}</option>)}
-        </select>
-      </label>
 
       {budgets.length > 0 && <p className="muted hint">Расход попадает в первый конверт, подходящий по фильтру.</p>}
     </div>
