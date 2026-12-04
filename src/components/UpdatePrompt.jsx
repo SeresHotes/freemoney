@@ -13,7 +13,8 @@ const RELOAD_FALLBACK_MS = 4000;
 
 const SKIP_WAITING = { type: 'SKIP_WAITING' };
 
-// Применяет ожидающее обновление и перезагружает страницу.
+// Применяет ожидающее (уже скачанное) обновление и перезагружает страницу.
+// Запасной путь updateNow() без сети: скачанная версия может быть не последней.
 //
 // Не используем updateServiceWorker() из vite-plugin-pwa: он перезагружает
 // страницу только по событию `controlling` с флагом isUpdate, который
@@ -25,7 +26,7 @@ const SKIP_WAITING = { type: 'SKIP_WAITING' };
 // SW не вызывает clientsClaim(), так что в этом случае не приходит даже
 // controllerchange. Поэтому работаем с регистрацией напрямую и в любом
 // исходе заканчиваем перезагрузкой.
-export async function applyUpdate(registration) {
+async function applyUpdate(registration) {
   let done = false;
   const reload = () => {
     if (done) return;
@@ -78,15 +79,6 @@ export async function applyUpdate(registration) {
   reload();
 }
 
-// Кнопка «Обновить» на экране ошибки: баннер мог ещё не появиться (новую
-// версию не успели скачать), поэтому сначала спрашиваем сервер, а потом
-// применяем найденное. Нет новой версии — applyUpdate просто перезагрузит.
-export async function checkAndApplyUpdate() {
-  const reg = await navigator.serviceWorker?.getRegistration?.().catch(() => null);
-  if (reg) await reg.update().catch(() => {});
-  return applyUpdate(reg);
-}
-
 // Спросить service worker, нет ли новой версии, прямо сейчас (не дожидаясь
 // часового опроса). Если есть — появится обычный баннер «Доступна новая версия».
 export function checkForUpdate() {
@@ -96,14 +88,35 @@ export function checkForUpdate() {
     .catch(() => {});
 }
 
-// Принудительное обновление (кнопка в настройках): на случай, когда баннер не
-// появляется или приложение застряло на старой версии. Снимаем service worker
+// Сколько ждать ответа сервера, прежде чем считать, что сети нет.
+const NETWORK_CHECK_MS = 8000;
+
+// Сервер приложения действительно отвечает? navigator.onLine бывает true и без
+// интернета (Wi-Fi без доступа, пропавший сигнал).
+async function isServerReachable(url) {
+  if (!navigator.onLine) return false;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), NETWORK_CHECK_MS);
+  try {
+    return (await fetch(url, { cache: 'no-store', signal: ctrl.signal })).ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Загрузить последнюю версию с сервера («Обновить принудительно» в настройках;
+// через updateNow — и «Обновить» в баннере и на экране ошибки). Снимаем service worker
 // и чистим Cache Storage, затем грузим страницу из сети в обход HTTP-кэша —
 // так гарантированно подтягивается последняя сборка. Данные лежат в IndexedDB
-// и не затрагиваются. Без сети не выполняем: без SW и кэша приложение не
-// откроется офлайн.
+// и не затрагиваются. Без сети не выполняем (false): без SW и кэша приложение
+// не откроется офлайн.
 export async function forceUpdate() {
-  if (!navigator.onLine) return false;
+  // Параметр в URL — чтобы index.html не пришёл из кэша (SW или HTTP).
+  const url = new URL(window.location.href);
+  url.searchParams.set('_upd', Date.now().toString(36));
+  if (!(await isServerReachable(url))) return false;
   const sw = navigator.serviceWorker;
   if (sw?.getRegistrations) {
     const regs = await sw.getRegistrations().catch(() => []);
@@ -113,11 +126,15 @@ export async function forceUpdate() {
     const keys = await caches.keys().catch(() => []);
     await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
   }
-  // Параметр в URL — чтобы index.html не пришёл из HTTP-кэша браузера.
-  const url = new URL(window.location.href);
-  url.searchParams.set('_upd', Date.now().toString(36));
   window.location.replace(url.toString());
   return true;
+}
+
+// Кнопка «Обновить» (баннер, экран ошибки): то же, что «Обновить принудительно», —
+// всегда последняя версия с сервера, а не та, что успела скачаться в фоне. Нет
+// сети — включаем уже скачанную.
+export async function updateNow(registration) {
+  if (!(await forceUpdate())) await applyUpdate(registration);
 }
 
 // Баннер «Доступна новая версия». Появляется, когда service worker скачал
@@ -165,7 +182,7 @@ export default function UpdatePrompt() {
   const onUpdate = () => {
     if (updating) return;
     setUpdating(true);
-    applyUpdate(registrationRef.current);
+    updateNow(registrationRef.current);
   };
 
   return (
