@@ -65,13 +65,7 @@ export default function Budgets() {
         </div>
       )}
 
-      {budgets.length === 0 ? (
-        <p className="muted hint">
-          Бюджет — это название, лимит на месяц и фильтр по категориям или тегам. Расход сам попадает
-          в первый подходящий бюджет, а в форме расхода бюджет можно сменить. Например: «Путешествия»
-          по тегу, ниже «База» по категориям и «Остальное» без фильтра.
-        </p>
-      ) : (
+      {budgets.length > 0 && (
         <ul className="tpl-list">
           {arrange(drag).map((id) => {
             const b = budgetById.get(id);
@@ -120,12 +114,7 @@ export default function Budgets() {
 
       <button className="btn btn--block btn--primary budget-add" onClick={() => navigate('/budgets/new')}>+ Новый бюджет</button>
 
-      {budgets.length > 0 && (
-        <p className="muted hint">
-          Расход идёт в первый подходящий бюджет сверху — порядок меняется за ⠿. Нажмите на бюджет, чтобы
-          увидеть его операции; смахните влево — «Изменить» и «Удалить».
-        </p>
-      )}
+      <p className="muted hint">Расход попадает в первый бюджет, подходящий по фильтру.</p>
     </div>
   );
 }

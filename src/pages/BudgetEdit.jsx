@@ -107,13 +107,9 @@ export default function BudgetEdit() {
           <span className="field__label">Какие расходы сюда попадают</span>
           <ChipMultiSelect collapsible label="Категории" options={catOptions} selected={cats} onChange={setCats} />
           {tagOptions.length > 0 && <ChipMultiSelect label="Теги" options={tagOptions} selected={tags} onChange={setTags} />}
-          <span className="muted budget-edit__note">
-            {cats.length && tags.length
-              ? 'Только расходы, у которых совпали и категория, и хотя бы один тег.'
-              : cats.length || tags.length
-                ? 'Если расход подходит нескольким бюджетам, он идёт в тот, что выше в списке.'
-                : 'Без фильтра — все расходы, которые не забрали бюджеты выше.'}
-          </span>
+          {cats.length > 0 && tags.length > 0 && (
+            <span className="muted budget-edit__note">Должны совпасть и категория, и хотя бы один тег.</span>
+          )}
         </div>
 
         <div className="field">
@@ -121,11 +117,7 @@ export default function BudgetEdit() {
             <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
             <span>Копить остаток</span>
           </label>
-          <span className="muted budget-edit__note">
-            {rollover
-              ? 'Неистраченное добавляется к следующему месяцу, перерасход — вычитается.'
-              : 'Каждый месяц начинается с полного лимита.'}
-          </span>
+          {rollover && <span className="muted budget-edit__note">Перерасход тоже переносится.</span>}
           {rollover && (
             <label className="field">
               <span className="field__label">Начиная с месяца</span>
