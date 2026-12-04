@@ -56,18 +56,35 @@ describe('новый месяц', () => {
     expect(budgetEnded(ALL, '2026-12', '')).toBe(false); // бюджет есть
     expect(budgetEnded([], '2027-01', '')).toBe(false); // бюджетом не пользуются
   });
-  it('копия как есть и с остатками — только где включён перенос', () => {
-    const plain = copyBudgets(ALL, '2026-12', '2027-01', false);
-    expect(plain.map((b) => [b.name, b.month, b.carryFrom])).toEqual([['travel', '2027-01', ''], ['base', '2027-01', ''], ['rest', '2027-01', '']]);
-    const carry = copyBudgets(ALL, '2026-12', '2027-01', true).map(normalizeBudget);
-    expect(carry.map((b) => b.carryFrom)).toEqual(['travel', '', '']);
-    expect(carry[0]).toMatchObject({ amount: 100, tags: ['поездка'], rollover: true });
-    // повторная копия следующего месяца: id не растёт
-    expect(copyBudgets(carry, '2027-01', '2027-02', true)[0].id).toBe('travel@2027-02');
+  it('копия — вместе с галочкой остатка; id при повторных копиях не растёт', () => {
+    const jan = copyBudgets(ALL, '2026-12', '2027-01').map(normalizeBudget);
+    expect(jan.map((b) => [b.name, b.month, b.rollover, b.carryFrom])).toEqual([
+      ['travel', '2027-01', true, 'travel'], ['base', '2027-01', false, 'base'], ['rest', '2027-01', false, 'rest'],
+    ]);
+    expect(jan[0]).toMatchObject({ amount: 100, tags: ['поездка'] });
+    expect(copyBudgets(jan, '2027-01', '2027-02')[0].id).toBe('travel@2027-02');
+  });
+  it('галочка — связь: включается и выключается в любой момент', () => {
+    const [jan] = copyBudgets([base], '2026-12', '2027-01').map(normalizeBudget);
+    const carry = (b) => run([base, b], [], '2027-01').byId.get(b.id).carry;
+    expect([carry(jan), carry({ ...jan, rollover: true })]).toEqual([0, 100]);
+  });
+  it('галочка у каждого месяца своя: снята в январе — февраль берёт только январский остаток', () => {
+    const on = (id, month, rollover, carryFrom) => mk(id, { month, rollover, carryFrom });
+    const list = [on('nov', '2026-11', false, ''), on('dec', '2026-12', true, 'nov'), on('jan', '2027-01', false, 'dec'), on('feb', '2027-02', true, 'jan')];
+    const carry = (month) => [...run(list, [], month).byId.values()][0].carry;
+    expect(['2026-12', '2027-01', '2027-02'].map(carry)).toEqual([100, 0, 100]);
+  });
+  it('остаток берётся от исходного конверта, даже переименованного, иначе — от одноимённого', () => {
+    const carry = (extra) => run([base, mk('jan', { month: '2027-02', rollover: true, ...extra })], [], '2027-02').byId.get('jan').carry;
+    expect(carry({ name: 'Другое', carryFrom: 'base' })).toBe(100);
+    expect(carry({ name: 'base' })).toBe(100); // создан руками, январь без бюджета
+    expect(carry({ name: 'base', carryFrom: 'удалён' })).toBe(100);
+    expect(carry({ name: 'Другое' })).toBe(0);
   });
   it('остаток и перерасход тянутся по цепочке месяцев и считаются на лету', () => {
-    const jan = copyBudgets(ALL, '2026-12', '2027-01', true).map(normalizeBudget);
-    const list = [...ALL, ...jan, ...copyBudgets(jan, '2027-01', '2027-02', true).map(normalizeBudget)];
+    const jan = copyBudgets(ALL, '2026-12', '2027-01').map(normalizeBudget);
+    const list = [...ALL, ...jan, ...copyBudgets(jan, '2027-01', '2027-02').map(normalizeBudget)];
     const trip = (date, amount) => tx({ tags: ['поездка'], date, amount });
     const txs = [trip('2026-12-10', -30), trip('2027-01-10', -250)];
     expect(run(list, txs, '2027-01').byId.get('travel@2027-01')).toEqual({ carry: 70, available: 170, spent: 250, left: -80 });
@@ -76,7 +93,7 @@ describe('новый месяц', () => {
     expect(run(list, txs, '2027-01').byId.get('base@2027-01').carry).toBe(0);
   });
   it('перенос из удалённого, более позднего или самого себя не учитывается', () => {
-    const odd = [mk('a', { carryFrom: 'a' }), mk('b', { carryFrom: 'нет' }), mk('c', { carryFrom: 'd' }), mk('d', { month: '2027-01', carryFrom: 'c' })];
+    const odd = [mk('a', { rollover: true, carryFrom: 'a' }), mk('b', { rollover: true, carryFrom: 'нет' }), mk('c', { rollover: true, carryFrom: 'd' }), mk('d', { month: '2027-01', rollover: true, carryFrom: 'c' })];
     expect([...run(odd, []).byId.values()].map((s) => s.carry)).toEqual([0, 0, 0]);
   });
 });
@@ -91,7 +108,7 @@ describe('суммы месяца', () => {
   });
   it('конверт не в базовой валюте, перенос между валютами', () => {
     const amd = mk('amd', { currency: 'AMD', amount: 40000 });
-    const next = mk('next', { month: '2027-01', carryFrom: 'amd' });
+    const next = mk('next', { month: '2027-01', rollover: true, carryFrom: 'amd' });
     const txs = [tx({ amount: -10 }), tx({ amount: -500, currency: 'AMD' })];
     expect(run([amd], txs).byId.get('amd').spent).toBeCloseTo(4500);
     expect(run([amd, next], txs, '2027-01').byId.get('next').carry).toBeCloseTo(88.75);

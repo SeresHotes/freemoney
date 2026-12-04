@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import SwipeRow from '../components/SwipeRow';
@@ -42,8 +42,6 @@ export default function Budgets() {
 
   const budgets = useMemo(() => budgetsOf(allBudgets, month), [allBudgets, month]);
   const source = budgets.length ? '' : lastBudgetMonth(allBudgets, month);
-  const [carry, setCarry] = useState(true); // переносить остатки при копировании
-  const canCarry = source && budgetsOf(allBudgets, source).some((b) => b.rollover);
 
   const { byId, outside, skipped } = useMemo(
     () => budgetMonth(allBudgets, transactions, month, toBase, baseCurrency, budgetShift),
@@ -82,20 +80,9 @@ export default function Budgets() {
       </div>
 
       {source && (
-        <div className="budget-copy">
-          <button className="btn btn--block" onClick={() => copyBudgetMonth(source, month, carry)}>
-            Скопировать бюджет {source === shiftMonth(month, -1) ? 'прошлого месяца' : monthGenitive(source)}
-          </button>
-          {canCarry && (
-            <label className="tpl-save__row">
-              <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} />
-              <span>
-                Перенести остатки
-                <span className="muted budget-copy__note">Только у конвертов, где включён перенос</span>
-              </span>
-            </label>
-          )}
-        </div>
+        <button className="btn btn--block budget-add" onClick={() => copyBudgetMonth(source, month)}>
+          Скопировать бюджет {source === shiftMonth(month, -1) ? 'прошлого месяца' : monthGenitive(source)}
+        </button>
       )}
 
       {budgets.length > 0 && (

@@ -11,10 +11,12 @@
 //   { id, name, month: 'YYYY-MM', amount, currency,
 //     categories: [], tags: [] — фильтр по именам; пустой список = любые; заданы
 //                         оба — должны совпасть оба (как фильтры в «Операциях»),
-//     rollover          — переносить остаток при копировании «с остатками»,
-//     carryFrom         — id конверта прошлого месяца, чей остаток (или перерасход)
-//                         добавлен к этому; считается на лету — поздняя запись
-//                         расхода прошлого месяца поправит и этот,
+//     rollover          — добавлять остаток (или перерасход) прошлого месяца. Это
+//                         связь, а не разовое действие: считается на лету, поздняя
+//                         запись расхода прошлого месяца поправит и этот,
+//     carryFrom         — id конверта, с которого скопирован: от него и остаток (имя
+//                         могли поменять). Нет такого — одноимённый в последнем
+//                         месяце с бюджетом,
 //     order, updatedAt, deleted }
 //
 // Автоматический выбор в операции НЕ сохраняется (tx.budget = ''): считается на лету.
@@ -90,13 +92,12 @@ export const lastBudgetMonth = (budgets, month) => budgets
 export const budgetEnded = (budgets, month, seen) => !budgetsOf(budgets, month).length
   && Boolean(lastBudgetMonth(budgets, month)) && !(seen >= month);
 
-// Копии конвертов месяца from для месяца to. withCarry — с остатками тех, у кого
-// включён rollover. id копии выводится из исходного: скопировали на двух
-// устройствах до синхронизации — конверты не задвоятся.
-export function copyBudgets(budgets, from, to, withCarry) {
+// Копии конвертов месяца from для месяца to. id копии выводится из исходного:
+// скопировали на двух устройствах до синхронизации — конверты не задвоятся.
+export function copyBudgets(budgets, from, to) {
   return budgetsOf(budgets, from).map(({ id, name, amount, currency, categories, tags, rollover, order }) => ({
     id: `${id.split('@')[0]}@${to}`, name, month: to, amount, currency, categories, tags, rollover, order,
-    carryFrom: withCarry && rollover ? id : '',
+    carryFrom: id,
   }));
 }
 
@@ -129,10 +130,13 @@ export function budgetResolver(budgets, shift = 0) {
 //   skipped — есть суммы, для которых нет курса (не вошли).
 export function budgetMonth(budgets, transactions, month, toBase, base, shift = 0) {
   const all = new Map(budgets.map((b) => [b.id, b]));
-  // Перенос — только из более раннего месяца (заодно исключает циклы).
+  // Чей остаток добавляется. Только из более раннего месяца (заодно исключает циклы).
   const prevOf = (b) => {
+    if (!b.rollover) return null;
     const p = all.get(b.carryFrom);
-    return p && p.month < b.month ? p : null;
+    if (p && p.month < b.month) return p;
+    const last = lastBudgetMonth(budgets, b.month);
+    return budgets.find((x) => last && x.month === last && x.name === b.name) || null;
   };
   const spent = new Map(); // нужные конверты: этого месяца и все, откуда тянется перенос
   for (const b of budgetsOf(budgets, month)) for (let x = b; x; x = prevOf(x)) spent.set(x.id, 0);

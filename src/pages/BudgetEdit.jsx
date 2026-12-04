@@ -5,10 +5,11 @@ import AmountInput from '../components/AmountInput';
 import CategoryIcon from '../components/CategoryIcon';
 import ChipMultiSelect from '../components/ChipMultiSelect';
 import { useApp } from '../context/AppContext';
-import { CURRENCIES } from '../utils/currencies';
+import { useBaseRates } from '../hooks/useBaseRates';
+import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { sortByUsage } from '../utils/chipRows';
 import { monthLabel, todayIso } from '../utils/format';
-import { MONTH_RE, budgetMonthKey, budgetsOf } from '../utils/budgets';
+import { MONTH_RE, budgetMonth, budgetMonthKey, budgetsOf, normalizeBudget } from '../utils/budgets';
 
 // Создание / правка конверта (см. utils/budgets.js). ?month=YYYY-MM — на какой месяц новый.
 export default function BudgetEdit() {
@@ -30,6 +31,15 @@ export default function BudgetEdit() {
   const [rollover, setRollover] = useState(Boolean(current?.rollover));
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState(null);
+
+  // Сколько прибавит (или отнимет) остаток прошлого месяца при нынешних полях формы.
+  const { toBase } = useBaseRates(baseCurrency);
+  const carry = useMemo(() => {
+    if (!rollover) return 0;
+    const draft = normalizeBudget({ ...current, id: current?.id || 'draft', name, month, currency, rollover });
+    const list = [...budgets.filter((b) => b.id !== draft.id), draft];
+    return budgetMonth(list, transactions, month, toBase, baseCurrency, budgetShift).byId.get(draft.id).carry;
+  }, [rollover, current, name, month, currency, budgets, transactions, toBase, baseCurrency, budgetShift]);
 
   // Архивные категории и теги остаются в выборе, если бюджет на них уже ссылается.
   const catOptions = useMemo(
@@ -117,9 +127,11 @@ export default function BudgetEdit() {
         <div className="field">
           <label className="tpl-save__row">
             <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
-            <span>Переносить остаток на следующий месяц</span>
+            <span>Добавлять остаток прошлого месяца</span>
           </label>
-          {rollover && <span className="muted budget-edit__note">Перерасход тоже переносится.</span>}
+          {Math.abs(carry) > 0.005 && (
+            <span className="muted budget-edit__note">Сейчас: {carry > 0 ? '+' : '−'}{formatAmount(Math.abs(carry), currency)}</span>
+          )}
         </div>
 
         {formError && <p className="form-error">{formError}</p>}

@@ -897,12 +897,12 @@ export function AppProvider({ children }) {
     [mutate, showUndo, restoreBudget],
   );
 
-  // Скопировать конверты месяца from в ПУСТОЙ месяц to (withCarry — с остатками).
+  // Скопировать конверты месяца from в ПУСТОЙ месяц to.
   const copyBudgetMonth = useCallback(
-    (from, to, withCarry) =>
+    (from, to) =>
       mutate(async () => {
         if (budgetsOf(budgetsRef.current, to).length) return;
-        const copies = copyBudgets(budgetsRef.current, from, to, withCarry).map(normalizeBudget);
+        const copies = copyBudgets(budgetsRef.current, from, to).map(normalizeBudget);
         upsertBudgets(copies);
         for (const b of copies) await backendRef.current.saveBudget(b);
         showUndo('Бюджет скопирован', () => mutate(async () => {
