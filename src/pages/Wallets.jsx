@@ -171,7 +171,7 @@ export default function Wallets() {
               onSpan={setSpan}
               height={200}
             />
-            <button className="btn btn--block" onClick={() => navigate(`/transactions?wallet=${encodeURIComponent(opened.name)}`)}>
+            <button className="btn btn--block" onClick={() => navigate(`/transactions?wallet=${encodeURIComponent(opened.name)}`, { replace: true })}>
               📊 Операции
             </button>
           </div>

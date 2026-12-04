@@ -1516,6 +1516,11 @@ code {
   animation: sheet-up 0.22s ease-out;
   transition: transform 0.2s ease-out;
 }
+/* Почти на весь экран: сверху — небольшой зазор. */
+.wallet-sheet__box--full {
+  height: calc(100% - 0.75rem - env(safe-area-inset-top));
+  max-height: none;
+}
 @keyframes sheet-up {
   from {
     transform: translateY(100%);
@@ -1532,16 +1537,42 @@ code {
 /* Зона захвата: за неё шторку можно стянуть вниз. */
 .wallet-sheet__grab {
   flex: 0 0 auto;
-  padding-top: 0.5rem;
   touch-action: none;
 }
+/* Закрытие — одинаковое во всех случаях: с того места, где шторка сейчас, вниз
+   (длительность — CLOSE_MS в BottomSheet). */
+.wallet-sheet--closing {
+  background: rgba(15, 23, 42, 0);
+  transition: background 0.22s ease-in;
+  animation: none;
+  pointer-events: none;
+}
+.wallet-sheet--closing .wallet-sheet__box {
+  transform: translateY(100%);
+  transition: transform 0.22s ease-in;
+  animation: none;
+}
+/* Ручка — кнопка во всю ширину, видна только полоска посередине. */
 .wallet-sheet__handle {
-  display: block;
-  width: 36px;
-  height: 4px;
-  margin: 0 auto 0.5rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.wallet-sheet__handle::before {
+  content: '';
+  width: 64px;
+  height: 6px;
   background: var(--surface-2);
-  border-radius: 2px;
+  border-radius: 3px;
+}
+.wallet-sheet__handle:active::before {
+  background: var(--muted);
 }
 .home-sheet__period {
   flex: 0 0 auto;
@@ -1561,22 +1592,11 @@ code {
   cursor: pointer;
 }
 .wallet-sheet__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   color: var(--muted);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  margin-bottom: 0.5rem;
-}
-.wallet-sheet__close {
-  border: none;
-  background: none;
-  color: var(--muted);
-  font-size: 1.1rem;
-  padding: 0.3rem 0.5rem;
-  cursor: pointer;
+  margin-bottom: 0.75rem;
 }
 .wallet-sheet__list {
   list-style: none;
@@ -1736,9 +1756,143 @@ code {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  /* круг, а не квадрат: углы не перекрывают сегменты */
+  border-radius: 50%;
+  cursor: pointer;
   text-align: center;
   line-height: 1.15;
+  transition: background 0.15s;
+}
+/* Категорию удерживают: центр — цель, отпустить здесь — подробности. */
+.ring__center--target {
+  box-shadow: inset 0 0 0 2px var(--ring-cat);
+}
+.ring__center--target.is-over {
+  background: color-mix(in srgb, var(--ring-cat) 35%, var(--surface));
+}
+.ring__center--target.is-over .donut__expense,
+.ring__center--target.is-over .ring__hint {
+  color: var(--text);
+}
+.ring__hint {
+  max-width: 80%;
+  margin-top: 0.2rem;
+  font-size: min(0.7rem, calc(var(--ring-fs) * 0.8));
+  color: var(--muted);
+}
+
+/* Шторка категории с главной (CategorySheet). */
+.cat-sheet__head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.cat-sheet__icon {
+  font-size: 2rem;
+  line-height: 1;
+}
+.cat-sheet__info {
+  flex: 1;
+  min-width: 0;
+}
+.cat-sheet__name {
+  font-weight: 700;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.cat-sheet__note {
+  flex: 0 0 auto;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+.cat-sheet__sum {
+  font-size: 1.25rem;
+  white-space: nowrap;
+}
+.cat-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cat-sheet__bars {
+  flex: 0 0 auto;
+  display: flex;
+  gap: clamp(0.2rem, 1.5vw, 0.5rem);
+  margin: 1rem 0;
+}
+.cat-sheet__col {
+  flex: 1;
+  min-width: 0;
+  max-width: 72px;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end; /* кнопка — во всю высоту графика */
+  gap: 0.25rem;
+  font-size: clamp(0.6rem, 3vw, 0.72rem);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cat-sheet__bar {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  opacity: 0.4;
+}
+.cat-sheet__col.is-selected {
+  color: var(--text);
+  font-weight: 700;
+}
+.cat-sheet__col.is-selected .cat-sheet__bar {
+  opacity: 1;
+}
+.cat-sheet__title {
+  flex: 0 0 auto;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+}
+.cat-sheet__bars + .cat-sheet__title {
+  margin-top: 0;
+}
+.cat-sheet__op {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.65rem 0;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+.cat-sheet__op-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-sheet__op strong {
+  white-space: nowrap;
+}
+.cat-sheet__actions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+.cat-sheet__actions .btn {
+  padding-inline: 0.5rem;
+  white-space: nowrap;
 }
 .ring__center .donut__expense,
 .ring__center .donut__income {
