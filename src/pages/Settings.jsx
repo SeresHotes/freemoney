@@ -500,7 +500,7 @@ export default function Settings() {
         </button>
       </section>
 
-      <BudgetShift />
+      <SyncSection />
 
       <section>
         <h2 className="section-title">Базовая валюта</h2>
@@ -513,10 +513,6 @@ export default function Settings() {
           {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
         </select>
       </section>
-
-      <IconStyleSection />
-
-      <SyncSection />
 
       <section>
         <h2 className="section-title">Резервная копия</h2>
@@ -536,16 +532,7 @@ export default function Settings() {
 
       <TableImportSection />
 
-      <section>
-        <h2 className="section-title">Данные</h2>
-        <p className="muted">
-          Кошельков: {wallets.length}, категорий: {categories.length}, операций: {transactions.length}
-        </p>
-        <button className="btn btn--block btn--danger" style={{ marginTop: '0.75rem' }} onClick={handleReset} disabled={busy}>
-          🗑️ Сбросить данные
-        </button>
-        {resetMessage && <p className="muted" style={{ marginTop: '0.5rem' }}>{resetMessage}</p>}
-      </section>
+      <BudgetShift />
 
       <section>
         <h2 className="section-title">О приложении</h2>
@@ -558,6 +545,20 @@ export default function Settings() {
           Иконки: <a href="https://github.com/microsoft/fluentui-emoji" target="_blank" rel="noreferrer">Fluent Emoji</a> © Microsoft (MIT),{' '}
           <a href="https://github.com/joypixels/emojione" target="_blank" rel="noreferrer">EmojiOne</a> © Ranks.com (CC BY 4.0).
         </p>
+      </section>
+
+      <IconStyleSection />
+
+      {/* Необратимое — в самом низу. */}
+      <section>
+        <h2 className="section-title">Данные</h2>
+        <p className="muted">
+          Кошельков: {wallets.length}, категорий: {categories.length}, операций: {transactions.length}
+        </p>
+        <button className="btn btn--block btn--danger" style={{ marginTop: '0.75rem' }} onClick={handleReset} disabled={busy}>
+          🗑️ Сбросить данные
+        </button>
+        {resetMessage && <p className="muted" style={{ marginTop: '0.5rem' }}>{resetMessage}</p>}
       </section>
     </div>
   );
