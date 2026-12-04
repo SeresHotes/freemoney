@@ -1589,6 +1589,13 @@ code {
   background: none;
   border: none;
   cursor: pointer;
+  /* на вид это ручка, а не кнопка: нажатие ничем не подсвечивается */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wallet-sheet__handle:focus:not(:focus-visible) {
+  outline: none;
 }
 .wallet-sheet__handle::before {
   content: '';
@@ -1596,9 +1603,6 @@ code {
   height: 6px;
   background: var(--surface-2);
   border-radius: 3px;
-}
-.wallet-sheet__handle:active::before {
-  background: var(--muted);
 }
 /* Во весь экран мимо шторки не тапнуть — ручка огромная: три полоски. */
 .wallet-sheet__box--full .wallet-sheet__handle {
@@ -1609,9 +1613,6 @@ code {
   height: 2px;
   background: var(--muted);
   box-shadow: 0 -9px var(--muted), 0 9px var(--muted); /* ещё две полоски */
-}
-.wallet-sheet__box--full .wallet-sheet__handle:active::before {
-  opacity: 0.6;
 }
 .home-sheet__period {
   flex: 0 0 auto;
