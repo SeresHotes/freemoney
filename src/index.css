@@ -2657,6 +2657,10 @@ code {
   gap: 0.5rem;
   margin-top: 1rem;
 }
+.budget-copy__note {
+  display: block;
+  font-size: 0.82rem;
+}
 /* Точка-уведомление на пункте меню и на ссылке раздела в «Ещё». */
 .nav-dot {
   width: 9px;

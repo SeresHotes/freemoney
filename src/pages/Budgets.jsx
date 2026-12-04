@@ -89,7 +89,10 @@ export default function Budgets() {
           {canCarry && (
             <label className="tpl-save__row">
               <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} />
-              <span>Перенести остатки</span>
+              <span>
+                Перенести остатки
+                <span className="muted budget-copy__note">Только у конвертов, где включён перенос</span>
+              </span>
             </label>
           )}
         </div>

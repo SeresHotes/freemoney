@@ -500,19 +500,9 @@ export default function Settings() {
         </button>
       </section>
 
+      {/* Порядок: разделы → данные (синхронизация, копия, импорт) → как работает
+          приложение → служебное. Сброс — необратимый, поэтому самый последний. */}
       <SyncSection />
-
-      <section>
-        <h2 className="section-title">Базовая валюта</h2>
-        <select
-          className="field__input field__input--select"
-          value={baseCurrency}
-          onChange={(e) => setBaseCurrencyPref(e.target.value)}
-          disabled={busy}
-        >
-          {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
-        </select>
-      </section>
 
       <section>
         <h2 className="section-title">Резервная копия</h2>
@@ -532,7 +522,21 @@ export default function Settings() {
 
       <TableImportSection />
 
+      <section>
+        <h2 className="section-title">Базовая валюта</h2>
+        <select
+          className="field__input field__input--select"
+          value={baseCurrency}
+          onChange={(e) => setBaseCurrencyPref(e.target.value)}
+          disabled={busy}
+        >
+          {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+        </select>
+      </section>
+
       <BudgetShift />
+
+      <IconStyleSection />
 
       <section>
         <h2 className="section-title">О приложении</h2>
@@ -547,9 +551,6 @@ export default function Settings() {
         </p>
       </section>
 
-      <IconStyleSection />
-
-      {/* Необратимое — в самом низу. */}
       <section>
         <h2 className="section-title">Данные</h2>
         <p className="muted">
