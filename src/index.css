@@ -1602,12 +1602,13 @@ code {
 }
 /* Во весь экран мимо шторки не тапнуть — ручка огромная: три полоски. */
 .wallet-sheet__box--full .wallet-sheet__handle {
-  height: 68px;
+  height: 56px;
 }
 .wallet-sheet__box--full .wallet-sheet__handle::before {
   width: 112px;
+  height: 2px;
   background: var(--muted);
-  box-shadow: 0 -16px var(--muted), 0 16px var(--muted); /* ещё две полоски */
+  box-shadow: 0 -9px var(--muted), 0 9px var(--muted); /* ещё две полоски */
 }
 .wallet-sheet__box--full .wallet-sheet__handle:active::before {
   opacity: 0.6;
