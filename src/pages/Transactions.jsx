@@ -6,7 +6,8 @@ import SwipeRow from '../components/SwipeRow';
 import { DEFAULT_ICON } from '../api/defaults';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
-import { monthKey, monthLabel, dayHeading } from '../utils/format';
+import { sortByUsage } from '../utils/chipRows';
+import { monthKey, monthLabel, dayHeading, todayIso } from '../utils/format';
 import { matchesFilters, isDebtWallet, debtBalanceBefore, debtRowLabel } from '../utils/finance';
 import { usePeriod } from '../hooks/usePeriod';
 import ChipMultiSelect from '../components/ChipMultiSelect';
@@ -66,7 +67,11 @@ export default function Transactions() {
     return m;
   }, [transactions]);
 
-  const catOptions = useMemo(() => categories.map((c) => ({ value: c.name, label: <><CategoryIcon icon={c.icon} color={c.color} /> {c.name}</> })), [categories]);
+  const catOptions = useMemo(
+    () => sortByUsage(categories, transactions, todayIso())
+      .map((c) => ({ value: c.name, label: <><CategoryIcon icon={c.icon} color={c.color} /> {c.name}</> })),
+    [categories, transactions],
+  );
   const walletOptions = useMemo(
     () => wallets.filter((w) => !w.archived).map((w) => ({ value: w.name, label: w.name })),
     [wallets],
@@ -253,7 +258,7 @@ export default function Transactions() {
       {showFilters && (
         <div className="filters">
           <ChipMultiSelect label="Тип" options={TYPE_OPTIONS} selected={types} onChange={(a) => setArr('type', a)} />
-          <ChipMultiSelect label="Категории" options={catOptions} selected={cats} onChange={(a) => setArr('category', a)} />
+          <ChipMultiSelect collapsible label="Категории" options={catOptions} selected={cats} onChange={(a) => setArr('category', a)} />
           <ChipMultiSelect label="Кошельки" options={walletOptions} selected={wals} onChange={(a) => setArr('wallet', a)} />
           {tagOptions.length > 0 && (
             <ChipMultiSelect label="Теги" options={tagOptions} selected={tagSel} onChange={(a) => setArr('tag', a)} />

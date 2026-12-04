@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import CollapsibleChips from '../components/CollapsibleChips';
+import { sortByUsage } from '../utils/chipRows';
+import { todayIso } from '../utils/format';
 import CategoryIcon from '../components/CategoryIcon';
 import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
@@ -12,7 +15,7 @@ import { CURRENCIES } from '../utils/currencies';
 export default function TemplateEdit() {
   const { id: idParam } = useParams();
   const navigate = useNavigate();
-  const { templates, wallets, categories, tags: knownTags, saveTemplate, deleteTemplate } = useApp();
+  const { templates, wallets, categories, transactions, tags: knownTags, saveTemplate, deleteTemplate } = useApp();
 
   const editing = idParam != null;
   const current = editing ? templates.find((t) => t.id === decodeURIComponent(idParam)) : null;
@@ -38,6 +41,15 @@ export default function TemplateEdit() {
     () => categories.filter((c) => !c.archived && (c.kind === type || c.kind === 'both')),
     [categories, type],
   );
+  // Чипы категорий: частые — первыми (видно три строки, остальное под «Ещё N»).
+  const categoryItems = useMemo(
+    () => sortByUsage(available, transactions, todayIso()).map((c) => ({
+      key: c.name,
+      label: <><CategoryIcon icon={c.icon} color={c.color} className="category-chip__icon" />{c.name}</>,
+    })),
+    [available, transactions],
+  );
+  const selectedCategory = useMemo(() => (category ? [category] : []), [category]);
   const allTags = useMemo(
     () => [...new Set([...tags, ...knownTags.filter((t) => !t.archived).map((t) => t.name)])]
       .sort((a, b) => a.localeCompare(b, 'ru')),
@@ -162,19 +174,15 @@ export default function TemplateEdit() {
           {available.length === 0 ? (
             <p className="muted">Нет активных категорий этого типа.</p>
           ) : (
-            <div className="category-grid">
-              {available.map((c) => (
-                <button
-                  type="button"
-                  key={c.name}
-                  className={`category-chip${category === c.name ? ' category-chip--active' : ''}`}
-                  // повторный тап снимает выбор — категория «не задана»
-                  onClick={() => setCategory((v) => (v === c.name ? '' : c.name))}
-                >
-                  <CategoryIcon icon={c.icon} color={c.color} className="category-chip__icon" />{c.name}
-                </button>
-              ))}
-            </div>
+            <CollapsibleChips
+              className="category-grid"
+              chipClass="category-chip"
+              items={categoryItems}
+              selected={selectedCategory}
+              // повторный тап снимает выбор — категория «не задана»
+              onPick={(picked) => setCategory((v) => (v === picked ? '' : picked))}
+              collapseOnPick
+            />
           )}
         </div>
 

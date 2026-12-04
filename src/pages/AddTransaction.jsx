@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
+import CollapsibleChips from '../components/CollapsibleChips';
+import { sortByUsage } from '../utils/chipRows';
 import CategoryIcon from '../components/CategoryIcon';
 import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
@@ -59,6 +61,15 @@ export default function AddTransaction() {
     [categories, type],
   );
 
+  // Чипы категорий: частые — первыми (видно три строки, остальное под «Ещё N»).
+  const categoryItems = useMemo(
+    () => sortByUsage(available, transactions, todayIso()).map((c) => ({
+      key: c.name,
+      label: <><CategoryIcon icon={c.icon} color={c.color} className="category-chip__icon" />{c.name}</>,
+    })),
+    [available, transactions],
+  );
+
   // ?tpl=… — новая операция по шаблону: заданные в нём поля подставляются в
   // форму, остальные — как обычно. Сохраняет всё равно кнопка «Сохранить».
   const [prefill] = useState(() => {
@@ -93,6 +104,7 @@ export default function AddTransaction() {
     const preset = searchParams.get('category');
     return preset && available.some((c) => c.name === preset) ? preset : '';
   });
+  const selectedCategory = useMemo(() => (category ? [category] : []), [category]);
   const [date, setDate] = useState(() => editingTx?.date || todayIso());
   const [time, setTime] = useState(() => editingTx?.time || nowTime());
   const [note, setNote] = useState(() => editingTx?.note || prefill.note || '');
@@ -417,20 +429,21 @@ export default function AddTransaction() {
           </label>
         )}
 
-        <label className="field">
+        <div className="field">
           <span className="field__label">Категория</span>
           {available.length === 0 ? (
             <p className="muted">Нет активных категорий этого типа. <button type="button" className="link-btn-inline" onClick={() => navigate('/categories')}>Добавить</button></p>
           ) : (
-            <div className="category-grid">
-              {available.map((c) => (
-                <button type="button" key={c.name} className={`category-chip${category === c.name ? ' category-chip--active' : ''}`} onClick={() => setCategory(c.name)}>
-                  <CategoryIcon icon={c.icon} color={c.color} className="category-chip__icon" />{c.name}
-                </button>
-              ))}
-            </div>
+            <CollapsibleChips
+              className="category-grid"
+              chipClass="category-chip"
+              items={categoryItems}
+              selected={selectedCategory}
+              onPick={setCategory}
+              collapseOnPick
+            />
           )}
-        </label>
+        </div>
 
         <div className="field">
           <span className="field__label">Дата и время</span>
