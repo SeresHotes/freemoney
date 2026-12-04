@@ -13,7 +13,7 @@ const CLOSE_MS = 220; // анимация закрытия, как в .wallet-sh
 // убирает). Закрыть из кода — ref.current.close(), а не размонтированием. Переход на
 // другой экран из шторки — navigate(..., { replace: true }), если возвращаться в неё
 // не нужно (иначе в истории останется её пустой шаг).
-// full — почти на весь экран; header — содержимое, за которое тоже можно тянуть.
+// full — на весь экран, с большой ручкой из трёх полосок; header — содержимое, за которое тоже можно тянуть.
 const BottomSheet = forwardRef(function BottomSheet({ title, onClose, full = false, header = null, children }, ref) {
   const navigate = useNavigate();
   const location = useLocation();

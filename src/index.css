@@ -1539,10 +1539,13 @@ code {
   animation: sheet-up 0.22s ease-out;
   transition: transform 0.2s ease-out;
 }
-/* Почти на весь экран: сверху — небольшой зазор. */
+/* На весь экран, до самого верха. */
 .wallet-sheet__box--full {
-  height: calc(100% - 0.75rem - env(safe-area-inset-top));
+  height: 100%;
   max-height: none;
+  padding-top: env(safe-area-inset-top);
+  border-top: none;
+  border-radius: 0;
 }
 @keyframes sheet-up {
   from {
@@ -1596,6 +1599,18 @@ code {
 }
 .wallet-sheet__handle:active::before {
   background: var(--muted);
+}
+/* Во весь экран мимо шторки не тапнуть — ручка огромная: три полоски. */
+.wallet-sheet__box--full .wallet-sheet__handle {
+  height: 68px;
+}
+.wallet-sheet__box--full .wallet-sheet__handle::before {
+  width: 112px;
+  background: var(--muted);
+  box-shadow: 0 -16px var(--muted), 0 16px var(--muted); /* ещё две полоски */
+}
+.wallet-sheet__box--full .wallet-sheet__handle:active::before {
+  opacity: 0.6;
 }
 .home-sheet__period {
   flex: 0 0 auto;
