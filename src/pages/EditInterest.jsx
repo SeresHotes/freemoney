@@ -5,6 +5,7 @@ import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalanceAsOf } from '../utils/finance';
+import { confirmDialog } from '../utils/confirm';
 
 const fmt = (n) => (Number.isFinite(n) ? String(Number(n.toFixed(2))) : '');
 const parse = (s) => Number(String(s).replace(',', '.'));
@@ -75,7 +76,7 @@ export default function EditInterest({ tx }) {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Удалить операцию?')) return;
+    if (!(await confirmDialog({ title: 'Удалить операцию?' }))) return;
     setSaving(true);
     try {
       await deleteTransaction(tx.id);

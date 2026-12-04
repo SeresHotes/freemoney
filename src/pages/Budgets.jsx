@@ -10,6 +10,7 @@ import { monthLabel, shiftMonth, shortDay, todayIso } from '../utils/format';
 import {
   MONTH_RE, budgetMonth, budgetMonthKey, budgetMonthRange, budgetsOf, lastBudgetMonth,
 } from '../utils/budgets';
+import { confirmDialog } from '../utils/confirm';
 
 // «ноября»
 const monthGenitive = (month) => new Date(`${month}-01T00:00`)
@@ -60,6 +61,9 @@ export default function Budgets() {
       if (to >= 0 && to < ids.length) placeBudgetAt(id, to);
     },
   });
+  const remove = async (b) => {
+    if (await confirmDialog({ title: `Удалить конверт «${b.name}»?` })) await deleteBudget(b.id);
+  };
   const budgetById = new Map(budgets.map((b) => [b.id, b]));
   const openOps = (name) => {
     navigate(`/transactions?${new URLSearchParams({ budget: name, mode: budgetShift ? 'custom' : 'month', from, to })}`);
@@ -100,9 +104,8 @@ export default function Budgets() {
                 className="tpl-row"
                 actions={[
                   { label: 'Изменить', icon: '✏️', tone: 'info', onAction: () => navigate(`/budgets/${encodeURIComponent(id)}/edit`) },
-                  { label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => deleteBudget(id) },
+                  { label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => remove(b) },
                 ]}
-                full
               >
                 <button {...handleProps(id)} className="drag-handle" aria-label={`Переместить «${b.name}» (стрелки вверх и вниз)`}>⠿</button>
                 <button className="budget-row" onClick={() => openOps(b.name)}>

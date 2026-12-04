@@ -18,6 +18,7 @@ import { templatePrefill, templateFromForm } from '../utils/templates';
 import { useBalanceChip } from '../hooks/useBalanceChip';
 import EditAdjustment from './EditAdjustment';
 import EditInterest from './EditInterest';
+import { confirmDialog } from '../utils/confirm';
 
 export default function AddTransaction() {
   const params = useParams();
@@ -297,7 +298,7 @@ export default function AddTransaction() {
             </p>
             <button
               className="btn btn--block btn--expense"
-              onClick={async () => { await deleteTransaction(editingTx.id); navigate(-1); }}
+              onClick={async () => { if (!(await confirmDialog({ title: 'Удалить операцию?' }))) return; await deleteTransaction(editingTx.id); navigate(-1); }}
             >
               Удалить
             </button>
@@ -353,7 +354,7 @@ export default function AddTransaction() {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Удалить операцию?')) return;
+    if (!(await confirmDialog({ title: 'Удалить операцию?' }))) return;
     setSaving(true);
     try {
       await deleteTransaction(editingTx.id);

@@ -6,7 +6,8 @@ name: Integration preview (dev)
 # изменение любого PR (новый коммит, открытие, переоткрытие, закрытие) воркфлоу:
 #   1. берёт свежий main;
 #   2. вмерживает в него head-ветки всех открытых PR (конфликтные — пропускает
-#      и пишет в summary, чтобы прогон не падал целиком);
+#      и пишет в summary, чтобы прогон не падал целиком); первыми — PR с большей
+#      версией данных, чтобы конфликт не откатил dev на старую;
 #   3. force-push в ветку dev (снимок объединённого состояния для истории);
 #   4. собирает dev-сборку и деплоит в Cloudflare Pages (dev.freemoney.sereshotes.dev).
 #
@@ -54,18 +55,31 @@ jobs:
 
           merged=()
           skipped=()
-          prs=$(gh pr list --state open --base main --json number,headRefName \
+          prs=$(gh pr list --state open --base main --limit 100 --json number,headRefName \
                   -q '.[] | "\(.number) \(.headRefName)"')
-          while read -r num br; do
+
+          # Порядок: сначала PR с большей DATA_VERSION, при равной — более старые.
+          # Если PR конфликтуют между собой, выпадает тот, что вмерживается позже;
+          # выпади PR с новой версией данных — dev откатится на старую, и устройства,
+          # уже открывшие новую, не смогут прочитать свои данные (DataTooNewScreen).
+          ordered=$(while read -r num br; do
             [ -z "${br:-}" ] && continue
-            git fetch --no-tags origin "$br"
+            git fetch --no-tags --quiet origin "+refs/heads/$br:refs/remotes/origin/$br"
+            v=$(git show "origin/$br:src/api/dataVersion.js" 2>/dev/null \
+                  | sed -nE 's/^export const DATA_VERSION = ([0-9]+).*/\1/p' || true)
+            echo "${v:-0} $num $br"
+          done <<< "$prs" | sort -k1,1nr -k2,2n)
+
+          while read -r ver num br; do
+            [ -z "${br:-}" ] && continue
             if git merge --no-edit --no-ff "origin/$br" -m "integrate #$num $br"; then
               merged+=("#$num $br")
             else
               git merge --abort
               skipped+=("#$num $br")
+              echo "::warning title=PR не попал в dev::#$num $br (версия данных $ver) конфликтует с main или другим PR"
             fi
-          done <<< "$prs"
+          done <<< "$ordered"
 
           git push --force origin dev
 

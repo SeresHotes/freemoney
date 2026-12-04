@@ -5,6 +5,7 @@ import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalance } from '../utils/finance';
+import { confirmDialog } from '../utils/confirm';
 
 // Аккуратно печатаем число в поле: округляем до копеек и убираем хвостовые нули.
 const fmt = (n) => (Number.isFinite(n) ? String(Number(n.toFixed(2))) : '');
@@ -68,7 +69,7 @@ export default function EditAdjustment({ tx }) {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Удалить корректировку?')) return;
+    if (!(await confirmDialog({ title: 'Удалить корректировку?' }))) return;
     setSaving(true);
     try {
       await deleteTransaction(tx.id);

@@ -65,10 +65,10 @@ export default function WalletEdit() {
   };
 
   // Архивация обратима: кошелёк прячется из списков и итогов, операции остаются.
-  // Если на счёте остались деньги — предупреждаем, чтобы их можно было сначала
+  // Спрашиваем подтверждение; если на счёте остались деньги — предупреждаем, чтобы их можно было сначала
   // перевести или обнулить корректировкой.
   const toggleArchive = async () => {
-    if (!current.archived && !confirmArchiveWallet(current, currentBalance)) return;
+    if (!current.archived && !(await confirmArchiveWallet(current, currentBalance))) return;
     setBusy(true);
     try {
       await setWalletArchived(current, !current.archived);
