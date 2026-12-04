@@ -1539,6 +1539,19 @@ code {
   flex: 0 0 auto;
   touch-action: none;
 }
+/* Закрытие — одинаковое во всех случаях: с того места, где шторка сейчас, вниз
+   (длительность — CLOSE_MS в BottomSheet). */
+.wallet-sheet--closing {
+  background: rgba(15, 23, 42, 0);
+  transition: background 0.22s ease-in;
+  animation: none;
+  pointer-events: none;
+}
+.wallet-sheet--closing .wallet-sheet__box {
+  transform: translateY(100%);
+  transition: transform 0.22s ease-in;
+  animation: none;
+}
 /* Ручка — кнопка во всю ширину, видна только полоска посередине. */
 .wallet-sheet__handle {
   display: flex;
@@ -1579,22 +1592,11 @@ code {
   cursor: pointer;
 }
 .wallet-sheet__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   color: var(--muted);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  margin-bottom: 0.5rem;
-}
-.wallet-sheet__close {
-  border: none;
-  background: none;
-  color: var(--muted);
-  font-size: 1.1rem;
-  padding: 0.3rem 0.5rem;
-  cursor: pointer;
+  margin-bottom: 0.75rem;
 }
 .wallet-sheet__list {
   list-style: none;

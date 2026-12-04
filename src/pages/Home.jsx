@@ -1,6 +1,6 @@
 import { DEFAULT_ICON } from '../api/defaults';
 import { useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { monthKey, monthLabel, monthRange, shiftMonth, todayIso } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
@@ -86,6 +86,7 @@ export default function Home() {
   // после возврата с формы операции; без параметра — текущий.
   const [period, setPeriodState] = useState(() => (lsRead(LS_HOME_PERIOD) in PERIODS ? lsRead(LS_HOME_PERIOD) : 'month'));
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const curMonth = monthKey(todayIso());
   const curYear = curMonth.slice(0, 4);
   const param = period === 'month' ? 'month' : 'year';
@@ -95,7 +96,7 @@ export default function Home() {
   const periodKey = period === 'all' ? '' : valid && raw < cur ? raw : cur;
   const isCurrent = periodKey === (period === 'all' ? '' : cur);
   const setPeriodKey = (key) => {
-    setSearchParams(key && key < cur ? { [param]: key } : {}, { replace: true });
+    setSearchParams(key && key < cur ? { [param]: key } : {}, { replace: true, state: location.state });
   };
   const shiftPeriod = (delta) => {
     if (period === 'month') setPeriodKey(shiftMonth(periodKey, delta));
@@ -104,7 +105,7 @@ export default function Home() {
   const setPeriod = (p) => {
     setPeriodState(p);
     lsWrite(LS_HOME_PERIOD, p === 'month' ? '' : p);
-    setSearchParams({}, { replace: true });
+    setSearchParams({}, { replace: true, state: location.state });
   };
   // Название периода по ключу: «Ноябрь 2026» / «2026 год».
   const keyTitle = (key) => (period === 'month'
@@ -176,19 +177,17 @@ export default function Home() {
     return q.toString();
   };
 
-  // Шторка категории (удержать на кольце и довести до центра). Категория — в
-  // адресе (?details=, выбранный столбик — ?at=): вернулся из операции или
-  // статистики — шторка на месте.
-  const detailsName = searchParams.get('details');
-  const detailsCat = detailsName ? byCategory.find((c) => c.name === detailsName) : null;
-  const detailsAt = searchParams.get('at') || '';
-  const setDetails = (name, at = '') => {
-    const next = new URLSearchParams(searchParams);
-    if (name) next.set('details', name);
-    else next.delete('details');
-    if (at) next.set('at', at);
-    else next.delete('at');
-    setSearchParams(next, { replace: true });
+  // Шторка категории (удержать на кольце и довести до центра). Категория и
+  // выбранный столбик — в шаге истории (state.details): вернулся из операции или
+  // статистики — шторка на месте. shownDetails держит их, пока шторка уезжает вниз.
+  const routeDetails = location.state?.details || null; // { name, at }
+  const [shownDetails, setShownDetails] = useState(routeDetails);
+  if (routeDetails && routeDetails !== shownDetails) setShownDetails(routeDetails);
+  const details = routeDetails || shownDetails;
+  const detailsCat = details ? byCategory.find((c) => c.name === details.name) : null;
+  const detailsAt = details?.at || '';
+  const setDetails = (name, at = '', replace = false) => {
+    navigate(location.pathname + location.search, { replace, state: { sheet: true, details: { name, at } } });
   };
   const insight = useMemo(() => detailsCat && categoryInsight(
     selWallet ? transactions.filter((t) => t.wallet === selWallet) : transactions,
@@ -238,6 +237,7 @@ export default function Home() {
   // кнопкой «Сохранить»), удержание — меню шаблона. Кошелёк шаблона важнее
   // выбранного на главной; не задан — берётся выбранный.
   const [heldTpl, setHeldTpl] = useState(null);
+  const tplSheetRef = useRef(null);
   const tplUrl = (t) => addUrl(t.type, `tpl=${encodeURIComponent(t.id)}`);
   const heldCat = heldTpl && categories.find((c) => c.name === heldTpl.category);
   const heldCur = heldTpl && templateCurrency(heldTpl, wallets);
@@ -245,7 +245,7 @@ export default function Home() {
   const removeHeld = async () => {
     if (!window.confirm(`Удалить шаблон «${heldTpl.name}»?`)) return;
     await deleteTemplate(heldTpl.id);
-    setHeldTpl(null);
+    tplSheetRef.current?.close();
   };
 
   // Главный экран всегда помещается в окно без прокрутки: сверху — плашка
@@ -340,8 +340,8 @@ export default function Home() {
           period={period}
           title={insight.at ? keyTitle(insight.at) : periodTitle}
           formatValue={(v) => formatAmount(v, baseCurrency)}
-          onClose={() => setDetails('')}
-          onPick={(key) => setDetails(detailsCat.name, key)}
+          onClose={() => setShownDetails(null)}
+          onPick={(key) => setDetails(detailsCat.name, key, true)}
           onOps={() => navigate(`/transactions?${periodQuery({ type: 'expense', category: detailsCat.name }, insight.at || periodKey)}`)}
           onStats={() => navigate(`/stats?${periodQuery({ category: detailsCat.name }, insight.at || periodKey)}`)}
           onOpen={(t) => navigate(`/edit/${t.id}`)}
@@ -349,7 +349,7 @@ export default function Home() {
       )}
 
       {heldTpl && (
-        <BottomSheet title="Шаблон" onClose={() => setHeldTpl(null)}>
+        <BottomSheet ref={tplSheetRef} title="Шаблон" onClose={() => setHeldTpl(null)}>
           <div className="tpl-sheet__head">
             <span className="tpl-sheet__icon">
               <CategoryIcon icon={heldCat?.icon || DEFAULT_ICON} color={heldCat?.color} />
@@ -366,8 +366,8 @@ export default function Home() {
             </span>
           </div>
           <div className="tpl-sheet__actions">
-            <button className="btn btn--block btn--primary" onClick={() => navigate(tplUrl(heldTpl))}>📝 Открыть в форме</button>
-            <button className="btn btn--block" onClick={() => navigate(`/templates/${encodeURIComponent(heldTpl.id)}/edit`)}>✏️ Изменить шаблон</button>
+            <button className="btn btn--block btn--primary" onClick={() => navigate(tplUrl(heldTpl), { replace: true })}>📝 Открыть в форме</button>
+            <button className="btn btn--block" onClick={() => navigate(`/templates/${encodeURIComponent(heldTpl.id)}/edit`, { replace: true })}>✏️ Изменить шаблон</button>
             <button className="btn btn--block btn--danger" onClick={removeHeld}>🗑️ Удалить шаблон</button>
           </div>
         </BottomSheet>

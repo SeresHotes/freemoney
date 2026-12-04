@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import CategoryIcon from '../components/CategoryIcon';
@@ -144,6 +144,7 @@ export default function AddTransaction() {
   // «Сохранить как шаблон»: шторка с именем и галочками — какие поля формы
   // запомнить. Незаполненные поля не предлагаются; валюта — только если она
   // отличается от валюты кошелька (иначе шаблон и так возьмёт валюту кошелька).
+  const tplSheetRef = useRef(null);
   const [tplSheet, setTplSheet] = useState(null); // { name, pick, error } | null
   const openTplSheet = () => {
     const has = {
@@ -166,7 +167,7 @@ export default function AddTransaction() {
         tplSheet.pick,
         { name },
       ));
-      setTplSheet(null);
+      tplSheetRef.current?.close();
     } catch {
       setTplSheet((s) => ({ ...s, busy: false, error: 'Не удалось сохранить шаблон' }));
     }
@@ -488,7 +489,7 @@ export default function AddTransaction() {
       </form>
 
       {tplSheet && (
-        <BottomSheet title="Новый шаблон" onClose={() => setTplSheet(null)}>
+        <BottomSheet ref={tplSheetRef} title="Новый шаблон" onClose={() => setTplSheet(null)}>
           <div className="form tpl-save">
             <input
               className="field__input"
