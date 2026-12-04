@@ -295,7 +295,7 @@ export default function AddTransaction() {
             </p>
             <button
               className="btn btn--block btn--expense"
-              onClick={async () => { await deleteTransaction(editingTx.id); navigate(-1); }}
+              onClick={async () => { if (!window.confirm('Удалить операцию?')) return; await deleteTransaction(editingTx.id); navigate(-1); }}
             >
               Удалить
             </button>

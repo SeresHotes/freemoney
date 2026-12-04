@@ -60,6 +60,7 @@ export default function CategoryEdit() {
   };
 
   const toggleArchive = async () => {
+    if (!current.archived && !window.confirm(`Перенести категорию «${current.name}» в архив?`)) return;
     setBusy(true);
     try {
       await setCategoryArchived(current.id, !current.archived);

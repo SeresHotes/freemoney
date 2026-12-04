@@ -43,8 +43,9 @@ export default function Tags() {
     }
   };
 
-  // Архив и восстановление (кнопкой или свайпом) — с плашкой «Отменить».
+  // Архив и восстановление — с плашкой «Отменить»; архив — после подтверждения.
   const setArchived = async (tag, value) => {
+    if (value && !window.confirm(`Перенести тег «${tag}» в архив?`)) return;
     setBusy(true);
     try {
       await setTagArchived(tag, value);
@@ -107,7 +108,6 @@ export default function Tags() {
             ? { label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(t) }
             : { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(t) },
         ]}
-        full
       >
         <span className="cat-item__name">{t}</span>
       </SwipeRow>

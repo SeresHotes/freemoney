@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACTION_WIDTH, fullSwipeAt, settleSwipe, swipeAxis, swipeOffset } from '../utils/swipe';
+import { ACTION_WIDTH, settleSwipe, swipeAxis, swipeOffset } from '../utils/swipe';
 
 // Строка списка со свайпом влево: строка уезжает и открывает справа кнопки
 // действий (операции / в архив / восстановить / удалить). Pointer events — палец,
@@ -7,13 +7,12 @@ import { ACTION_WIDTH, fullSwipeAt, settleSwipe, swipeAxis, swipeOffset } from '
 //
 //   actions   — [{ label, icon?, tone: 'danger' | 'neutral' | 'accent' | 'info', onAction }],
 //               слева направо; кнопок одна или две (на 360px больше не влезет);
-//   full      — длинный свайп до конца сразу выполняет КРАЙНЮЮ ПРАВУЮ кнопку
-//               (как в iOS). Только для обратимых действий (есть «Отменить» или
-//               подтверждение); навигацию («Операции») ставьте левее — её длинный
-//               свайп не вызывает;
 //   className — классы самой строки (tx-item, cat-item …): фон и рамка — на ней;
 //   rowClassName, rowRef — для внешнего <li> (useDragSort двигает именно его);
 //   onClick   — тап по строке (как раньше: переход/редактирование).
+//
+// Сам свайп ничего не выполняет, как далеко ни тяни, — только открывает кнопки.
+// Удаление и архив по кнопке спрашивают подтверждение (это делает onAction).
 //
 // Как устроен жест. Пока палец сдвинулся меньше SWIPE_SLOP — это тап. Дальше
 // направление решается один раз: горизонтально (|dx| ≥ 1.5·|dy|) — свайп, иначе
@@ -30,6 +29,8 @@ let swallowClickUntil = 0; // тап, закрывший чужую строку
 
 // Насколько может сдвинуться палец на кнопке действия, чтобы это ещё был тап.
 const ACTION_TAP_SLOP = 24; // px
+// Пауза между нажатием кнопки и её действием (см. run).
+const ACTION_DELAY = 60; // мс
 
 // После срабатывания по pointerup браузер ещё пришлёт click в ту же точку — уже
 // по тому, что там окажется (строка на новом экране после «Операции»). Гасим его.
@@ -40,7 +41,7 @@ function swallowNextClick() {
 }
 
 export default function SwipeRow({
-  actions, full = false, className = '', rowClassName = '', rowRef, onClick, children,
+  actions, className = '', rowClassName = '', rowRef, onClick, children,
 }) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -51,7 +52,7 @@ export default function SwipeRow({
   const me = useRef(null);
   const mounted = useRef(true);
   const opts = useRef(null);
-  opts.current = { actions, full };
+  opts.current = { actions };
   // Нажатие на кнопку действия: { id, x, y, i } — пока палец на кнопке.
   const press = useRef(null);
   const handledAt = useRef(0); // когда кнопка сработала по pointerup (клик после — дубль)
@@ -75,6 +76,10 @@ export default function SwipeRow({
     handledAt.current = Date.now();
     press.current = null;
     close();
+    // Действие может открыть confirm, а он останавливает страницу: даём сначала
+    // прийти click от этого же касания (его гасит swallowNextClick), иначе после
+    // закрытия диалога он «нажал» бы строку.
+    await new Promise((r) => { setTimeout(r, ACTION_DELAY); });
     await action.onAction();
   };
 
@@ -166,20 +171,10 @@ export default function SwipeRow({
     if (s.axis !== 'x') return;
     setDragging(false);
     suppressClick.current = true;
-    const { full: allowFull, actions: acts } = opts.current;
     const res = settleSwipe({
-      offset: offsetRef.current, velocity: cancelled ? 0 : s.v, actionsW: s.actionsW, width: s.width, full: allowFull,
+      offset: offsetRef.current, velocity: cancelled ? 0 : s.v, actionsW: s.actionsW,
     });
-    if (res === 'full') {
-      // Доезжаем до края и выполняем; если действие отказалось (confirm «Нет»)
-      // или строка осталась в списке — возвращаем на место.
-      move(-s.width);
-      setTimeout(async () => {
-        try { await acts[acts.length - 1].onAction(); } finally {
-          if (mounted.current) close();
-        }
-      }, 180);
-    } else if (res === 'open') {
+    if (res === 'open') {
       move(-s.actionsW);
       claim();
     } else {
@@ -211,25 +206,22 @@ export default function SwipeRow({
     }
     if (e.cancelable) e.preventDefault();
     const now = e.timeStamp || performance.now();
-    const wasFull = -offsetRef.current >= s.fullAt;
-    const x = swipeOffset(s.base + dx, { actionsW: s.actionsW, width: s.width, full: opts.current.full });
+    const x = swipeOffset(s.base + dx, s.actionsW);
     // Скорость — сглаженная по последним движениям.
     const dt = now - s.t;
     if (dt > 0) s.v = 0.6 * ((x - offsetRef.current) / dt) + 0.4 * s.v;
     s.t = now;
     move(x);
-    if (opts.current.full && wasFull !== (-x >= s.fullAt)) navigator.vibrate?.(10);
   };
 
   const onPointerDown = (e) => {
     suppressClick.current = false;
     if (g.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     if (e.target.closest('[data-drag-handle], input, textarea, select, .swipe-row__actions')) return;
-    const width = outer.current?.offsetWidth || 360;
     const s = {
       id: e.pointerId, x0: e.clientX, y0: e.clientY, lastX: e.clientX, lastY: e.clientY, axis: null,
       base: offsetRef.current, wasOpen: offsetRef.current !== 0,
-      width, actionsW, fullAt: fullSwipeAt(width, actionsW),
+      actionsW,
       t: e.timeStamp || performance.now(), v: 0,
     };
     s.h = {
@@ -255,13 +247,12 @@ export default function SwipeRow({
     }
   };
 
-  const fullNow = full && -offset >= fullSwipeAt(outer.current?.offsetWidth || 360, actionsW);
   const shown = offset !== 0;
 
   return (
     <li
       ref={(el) => { outer.current = el; if (rowRef) rowRef(el); }}
-      className={`swipe-row${dragging ? ' swipe-row--dragging' : ''}${fullNow ? ' swipe-row--full' : ''}${rowClassName ? ` ${rowClassName}` : ''}`}
+      className={`swipe-row${dragging ? ' swipe-row--dragging' : ''}${rowClassName ? ` ${rowClassName}` : ''}`}
       onClickCapture={onClickCapture}
     >
       <div
@@ -276,7 +267,7 @@ export default function SwipeRow({
             key={a.label}
             type="button"
             tabIndex={shown ? 0 : -1}
-            className={`swipe-row__action swipe-row__action--${a.tone || 'neutral'}${fullNow && i === actions.length - 1 ? ' swipe-row__action--full' : ''}`}
+            className={`swipe-row__action swipe-row__action--${a.tone || 'neutral'}`}
             onPointerDown={(e) => onActionDown(e, i)}
             onPointerUp={(e) => onActionUp(e, i)}
             onPointerCancel={() => { press.current = null; }}

@@ -10,7 +10,7 @@ import { moveItem, useDragSort } from '../hooks/useDragSort';
 
 // Список шаблонов операций. Порядок здесь = порядок чипов на главной и в форме;
 // меняется перетаскиванием за ручку ⠿ (с клавиатуры — стрелками на ручке).
-// Тап по строке — правка шаблона; свайп влево — «Удалить» (с плашкой «Отменить»).
+// Тап по строке — правка шаблона; свайп влево — «Удалить» (с подтверждением и плашкой «Отменить»).
 export default function Templates() {
   const { templates, categories, wallets, placeTemplateAt, deleteTemplate } = useApp();
   const navigate = useNavigate();
@@ -28,6 +28,9 @@ export default function Templates() {
       if (to >= 0 && to < ids.length) placeTemplateAt(id, to);
     },
   });
+  const remove = async (t) => {
+    if (window.confirm(`Удалить шаблон «${t.name}»?`)) await deleteTemplate(t.id);
+  };
   const byId = new Map(templates.map((t) => [t.id, t]));
   return (
     <div className="page">
@@ -61,8 +64,7 @@ export default function Templates() {
                     rowRef={rowRef(t.id)}
                     rowClassName={drag?.id === t.id ? 'drag-row--active' : ''}
                     className="tpl-row"
-                    actions={[{ label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => deleteTemplate(t.id) }]}
-                    full
+                    actions={[{ label: 'Удалить', icon: '🗑️', tone: 'danger', onAction: () => remove(t) }]}
                   >
                     <button
                       {...handleProps(t.id)}
@@ -86,7 +88,7 @@ export default function Templates() {
               })}
             </ul>
             <p className="muted hint">
-              Порядок чипов — как в этом списке: перетащите строку за ⠿, смахните влево — удалить. Тап по чипу шаблона открывает форму операции уже заполненной — останется проверить и нажать
+              Порядок чипов — как в этом списке: перетащите строку за ⠿, смахните влево — «Удалить». Тап по чипу шаблона открывает форму операции уже заполненной — останется проверить и нажать
               «Сохранить». Удержание чипа на главной — меню шаблона.
             </p>
           </>

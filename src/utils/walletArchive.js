@@ -9,8 +9,9 @@ export function archiveWalletWarning(wallet, balance) {
     + 'Можно сначала перевести деньги на другой кошелёк или указать реальный баланс 0. Всё равно архивировать?';
 }
 
-// true — можно архивировать (денег нет или пользователь подтвердил).
+// Подтверждение архивации — всегда; если остались деньги, с предупреждением о них.
+// true — пользователь согласен.
 export function confirmArchiveWallet(wallet, balance) {
   const msg = archiveWalletWarning(wallet, balance);
-  return !msg || window.confirm(msg);
+  return window.confirm(msg || `Перенести кошелёк «${wallet.name}» в архив?`);
 }

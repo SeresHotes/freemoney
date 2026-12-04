@@ -60,8 +60,8 @@ export default function Wallets() {
   const [openName, setOpenName] = useState(null);
   const opened = wallets.find((w) => w.name === openName);
 
-  // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить». Если на
-  // счёте остались деньги — то же предупреждение, что в редакторе кошелька.
+  // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить». Архив —
+  // с тем же подтверждением, что в редакторе кошелька.
   const archive = async (w) => {
     if (!confirmArchiveWallet(w, walletBalance(transactions, w.name))) return;
     await setWalletArchived(w, true);
@@ -107,7 +107,6 @@ export default function Wallets() {
               className="cat-item cat-item--clickable wallet-row"
               onClick={() => setOpenName(w.name)}
               actions={[editAction(w), { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => archive(w) }]}
-              full
             >
               <div className="cat-item__main">
                 <span className="cat-item__name">{w.name}</span>
@@ -143,7 +142,6 @@ export default function Wallets() {
                   className="cat-item cat-item--archived cat-item--clickable wallet-row"
                   onClick={() => setOpenName(w.name)}
                   actions={[editAction(w), { label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => restore(w) }]}
-                  full
                 >
                   <div className="cat-item__main">
                     <span className="cat-item__name">{w.name}</span>

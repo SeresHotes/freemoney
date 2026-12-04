@@ -2531,18 +2531,6 @@ code {
 .swipe-row__action--neutral { background: #64748b; }
 .swipe-row__action--accent { background: #2563eb; }
 .swipe-row__action--info { background: #0d9488; }
-/* Длинный свайп дотянут до порога: кнопка заняла всю ширину, подпись едет за
-   краем строки — отпустите, и действие выполнится. */
-.swipe-row--full .swipe-row__action {
-  flex: 0 0 0;
-  padding: 0;
-  overflow: hidden;
-}
-.swipe-row--full .swipe-row__action--full {
-  flex: 1 1 auto;
-  align-items: flex-start;
-  padding: 0 1.25rem 0 calc(1.25rem + var(--radius));
-}
 .swiping,
 .swiping * {
   user-select: none;

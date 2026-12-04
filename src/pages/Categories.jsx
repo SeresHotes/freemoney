@@ -20,8 +20,10 @@ export default function Categories() {
     [categories],
   );
 
-  // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить».
+  // Свайп по строке: «В архив» / «Восстановить» с плашкой «Отменить»;
+  // архив — после подтверждения.
   const setArchived = async (c, archived) => {
+    if (archived && !window.confirm(`Перенести категорию «${c.name}» в архив?`)) return;
     await setCategoryArchived(c.id, archived);
     showUndo(`Категория «${c.name}» ${archived ? 'в архиве' : 'восстановлена'}`, () => setCategoryArchived(c.id, !archived));
   };
@@ -50,7 +52,6 @@ export default function Categories() {
               className="cat-item cat-item--clickable"
               onClick={() => edit(c)}
               actions={[opsAction(c), { label: 'В архив', icon: '🗄️', tone: 'neutral', onAction: () => setArchived(c, true) }]}
-              full
             >
               <div className="cat-item__main">
                 <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
@@ -76,7 +77,6 @@ export default function Categories() {
                   className="cat-item cat-item--archived cat-item--clickable"
                   onClick={() => edit(c)}
                   actions={[opsAction(c), { label: 'Восстановить', icon: '↩️', tone: 'accent', onAction: () => setArchived(c, false) }]}
-                  full
                 >
                   <div className="cat-item__main">
                     <CategoryIcon icon={c.icon} color={c.color} className="cat-item__icon" />
