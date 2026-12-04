@@ -4,7 +4,10 @@ import { downloadFile } from '../utils/csv';
 import { isArchived, normalizeLegacyTx } from '../utils/model';
 import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
-const VERSION = 2;
+// Формат файла. v3: операция с deleted: true — удаление (старые версии приложения,
+// не знающие удаления, добавили бы её как обычную — поэтому они v3 не принимают:
+// checkDataVersion(data.version, …, VERSION) ниже).
+const VERSION = 3;
 
 export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [] }) {
   const payload = {
