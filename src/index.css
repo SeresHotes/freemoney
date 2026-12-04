@@ -2552,6 +2552,118 @@ code {
   border-color: var(--accent);
 }
 
+/* --- Бюджеты --------------------------------------------------------------- */
+.budget-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.budget-month__title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.budget-month__name {
+  font-weight: 600;
+}
+.budget-month__name::first-letter {
+  text-transform: uppercase;
+}
+.budget-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.7rem 0.85rem 0.7rem 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.budget-row__line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+.budget-row__name {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.budget-row__left {
+  font-weight: 600;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.budget-row__left--over {
+  color: var(--expense);
+}
+.budget-row__meta {
+  font-size: 0.8rem;
+}
+.budget-bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.budget-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.budget-bar__fill--over {
+  background: var(--expense);
+}
+.budget-outside {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.4rem;
+  padding: 0.7rem 0.85rem;
+  background: none;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.budget-add {
+  margin-top: 1rem;
+}
+/* Точка-уведомление на пункте меню и на ссылке раздела в «Ещё». */
+.nav-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--expense);
+}
+.navbar__icon {
+  position: relative;
+}
+.navbar__icon .nav-dot {
+  position: absolute;
+  top: 0;
+  right: -7px;
+}
+.btn .nav-dot {
+  display: inline-block;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+.budget-edit__note {
+  font-size: 0.82rem;
+}
+
 /* --- Окно подтверждения (ConfirmDialog) ----------------------------------- */
 /* Сам <dialog> — затемнение на весь экран, карточка внутри него внизу, под пальцем. */
 .confirm {

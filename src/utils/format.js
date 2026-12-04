@@ -114,6 +114,11 @@ export function daysAgoIso(n) {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
+// «26 нояб.»
+export function shortDay(iso) {
+  return new Date(`${iso}T00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+
 // Короткая подпись дня: "2026-08-21" -> "21.08".
 export function dayLabel(iso) {
   const [, m, d] = (iso || '').split('-');

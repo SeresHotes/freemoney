@@ -30,6 +30,10 @@ PWA-приложение для учёта доходов и расходов. �
   и не попадают в доходы/расходы.
 - **График баланса** — в «Кошельках»: общий и по каждому кошельку, за месяц, 3 месяца,
   год или всё время.
+- **Бюджет** — на каждый месяц свои конверты: название, сумма и фильтр по категориям
+  и/или тегам. Расход сам попадает в первый подходящий, в форме его можно сменить. На
+  новый месяц бюджет копируется из прошлого; остаток конверта, если включено, переходит
+  дальше.
 - **Статистика** — по каждому кошельку в его валюте и сводная в базовой валюте.
 - **Управление тегами** — создание и удаление на отдельной странице; в операциях
   проставляются только уже существующие теги. Плюс **единая резервная копия** —
@@ -75,11 +79,12 @@ PWA-приложение для учёта доходов и расходов. �
 
 | Лист           | Колонки                                   |
 | -------------- | ----------------------------------------- |
-| `Transactions` | `id`, `datetime`, `type`, `amount`, `category`, `note`, `tags`, `wallet`, `currency`, `origAmount`, `origCurrency`, `transferId`, `rate`, `updatedAt`, `deleted` |
+| `Transactions` | `id`, `datetime`, `type`, `amount`, `category`, `note`, `tags`, `wallet`, `currency`, `origAmount`, `origCurrency`, `transferId`, `rate`, `updatedAt`, `deleted`, `budget` |
 | `Categories`   | `name`, `kind`, `status`, `icon`, `id`, `order`, `updatedAt`, `deleted` |
 | `Wallets`      | `name`, `currency`, `archived`, `order`, `kind`, `updatedAt`, `deleted` |
 | `Tags`         | `name`, `updatedAt`, `deleted`            |
 | `Settings`     | `key`, `value`, `updatedAt`               |
+| `Budgets`      | `id`, `name`, `month`, `amount`, `currency`, `categories`, `tags`, `rollover`, `carryFrom`, `order`, `updatedAt`, `deleted` |
 
 - `type` — `expense`, `income`, `transfer_in/out`, `adjust_in/out`, `interest_in/out`
 - `kind` (категория) — `expense`, `income` или `both`

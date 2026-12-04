@@ -22,6 +22,9 @@ import { assignMissingColors, pickColor } from '../utils/categoryColors';
 import { migrateIcon } from '../utils/legacyIcons';
 import { DEFAULT_ICON_STYLE, SERVICE_ICONS, ensureArt, iconStyleOf } from '../utils/emojiArt';
 import { normalizeTemplate, placeTemplate, renameInTemplates, sortTemplates } from '../utils/templates';
+import {
+  budgetEnded, budgetMonthKey, budgetsOf, copyBudgets, normalizeBudget, normalizeShift, renameInBudgets,
+} from '../utils/budgets';
 import { normalizeNavTabs, serializeNavTabs } from '../utils/navTabs';
 
 const AppContext = createContext(null);
@@ -47,10 +50,15 @@ export function AppProvider({ children }) {
   // Свежий список шаблонов — для «Отменить» удаление (колбэк живёт дольше рендера).
   const templatesRef = useRef(templates);
   templatesRef.current = templates;
+  const [budgets, setBudgets] = useState([]); // конверты всех месяцев, по порядку (utils/budgets.js)
+  const budgetsRef = useRef(budgets);
+  budgetsRef.current = budgets;
   // Плашка «… · Отменить» (UndoToast): { id, text, undo } | null.
   const [undoToast, setUndoToast] = useState(null);
   const [baseCurrency, setBaseCurrency] = useState(DEFAULT_BASE_CURRENCY);
   const [iconStyle, setIconStyle] = useState(DEFAULT_ICON_STYLE);
+  const [budgetShift, setBudgetShift] = useState(0); // сдвиг бюджетного месяца, дней
+  const [budgetSeen, setBudgetSeen] = useState(''); // месяц, в котором последний раз видели, что бюджет закончился
   // Разделы нижнего меню (см. utils/navTabs.js).
   const [navTabs, setNavTabs] = useState(() => normalizeNavTabs());
   const [error, setError] = useState(null);
@@ -104,7 +112,7 @@ export function AppProvider({ children }) {
 
   // Загрузка всех данных с нормализацией операций (кошелёк/валюта по умолчанию).
   const loadData = useCallback(async (backend) => {
-    const { categories: fetchedCats, transactions: txs, wallets: wls, tags: tgs, settings, templates: tpls } =
+    const { categories: fetchedCats, transactions: txs, wallets: wls, tags: tgs, settings, templates: tpls, budgets: bdg } =
       await backend.fetchAll();
     // Категориям без цвета (старые данные, импорт, чужое устройство) — раздаём
     // случайные свободные цвета и сохраняем, чтобы цвет больше не менялся.
@@ -124,6 +132,8 @@ export function AppProvider({ children }) {
     await ensureArt(style, [...cats.map((c) => c.icon), ...SERVICE_ICONS]);
     setIconStyle(style);
     setNavTabs(normalizeNavTabs(settings.navTabs));
+    setBudgetShift(normalizeShift(settings.budgetShift));
+    setBudgetSeen(settings.budgetSeen || '');
     const base = settings.baseCurrency || DEFAULT_BASE_CURRENCY;
     const defaultWallet = wls.find((w) => !w.archived) || wls[0];
     const walletCurrency = Object.fromEntries(wls.map((w) => [w.name, w.currency]));
@@ -140,6 +150,7 @@ export function AppProvider({ children }) {
     setWallets(wls);
     setTags(tgs);
     setTemplates(tpls || []);
+    setBudgets(bdg || []);
     setBaseCurrency(base);
     setTransactions(normalized);
   }, []);
@@ -652,6 +663,7 @@ export function AppProvider({ children }) {
             prev.map((t) => (t.category === oldName ? { ...t, category: patch.name } : t)),
           );
           setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'category', oldName, patch.name)));
+          setBudgets((prev) => replaceIn(prev, renameInBudgets(prev, 'categories', oldName, patch.name)));
         }
         setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
       }),
@@ -753,6 +765,7 @@ export function AppProvider({ children }) {
         )),
       );
       setTemplates((prev) => replaceIn(prev, renameInTemplates(prev, 'tags', oldName, newName)));
+      setBudgets((prev) => replaceIn(prev, renameInBudgets(prev, 'tags', oldName, newName)));
     }),
     [mutate],
   );
@@ -820,6 +833,100 @@ export function AppProvider({ children }) {
     [mutate],
   );
 
+  // --- Бюджет: конверты по месяцам ------------------------------------------
+  // Порядок и «Отменить» — как у шаблонов (sortTemplates/placeTemplate смотрят
+  // только на order, name и deleted), но внутри своего месяца.
+  const upsertBudgets = (recs) => {
+    const ids = new Set(recs.map((b) => b.id));
+    setBudgets((prev) => sortTemplates([...prev.filter((b) => !ids.has(b.id)), ...recs]));
+  };
+
+  // Новый конверт (без id) встаёт в конец своего месяца.
+  const saveBudget = useCallback(
+    (budget) =>
+      mutate(async () => {
+        const list = budgetsOf(budgetsRef.current, budget.month);
+        const order = budget.id ? budget.order : list.reduce((m, b) => Math.max(m, (b.order ?? 0) + 1), 0);
+        const rec = normalizeBudget({ ...budget, id: budget.id || newId(), order });
+        await backendRef.current.saveBudget(rec);
+        upsertBudgets([rec]);
+        return rec;
+      }),
+    [mutate],
+  );
+
+  const placeBudgetAt = useCallback(
+    (id, index) =>
+      mutate(async () => {
+        const month = budgetsRef.current.find((b) => b.id === id)?.month;
+        const { changed } = placeTemplate(budgetsOf(budgetsRef.current, month), id, index);
+        if (!changed.length) return;
+        upsertBudgets(changed);
+        for (const b of changed) await backendRef.current.saveBudget(b);
+      }),
+    [mutate],
+  );
+
+  const restoreBudget = useCallback(
+    (rec, index) =>
+      mutate(async () => {
+        const { list, changed } = placeTemplate(
+          [...budgetsOf(budgetsRef.current, rec.month).filter((b) => b.id !== rec.id), { ...rec, deleted: false }],
+          rec.id, index,
+        );
+        const restored = list.find((b) => b.id === rec.id);
+        for (const b of changed) if (b !== restored) await backendRef.current.saveBudget(b);
+        await backendRef.current.saveBudget(restored);
+        upsertBudgets(list);
+      }),
+    [mutate],
+  );
+
+  // Операции с этим конвертом, выбранным руками, не трогаем: без него они считаются
+  // автоматически, а «Отменить» вернёт всё как было.
+  const deleteBudget = useCallback(
+    (id) =>
+      mutate(async () => {
+        const rec = budgetsRef.current.find((b) => b.id === id);
+        if (!rec) return;
+        const index = budgetsOf(budgetsRef.current, rec.month).indexOf(rec);
+        await backendRef.current.deleteBudget(id);
+        setBudgets((prev) => prev.filter((b) => b.id !== id));
+        showUndo(`Конверт «${rec.name}» удалён`, () => restoreBudget(rec, index));
+      }),
+    [mutate, showUndo, restoreBudget],
+  );
+
+  // Скопировать конверты месяца from в ПУСТОЙ месяц to.
+  const copyBudgetMonth = useCallback(
+    (from, to) =>
+      mutate(async () => {
+        if (budgetsOf(budgetsRef.current, to).length) return;
+        const copies = copyBudgets(budgetsRef.current, from, to).map(normalizeBudget);
+        upsertBudgets(copies);
+        for (const b of copies) await backendRef.current.saveBudget(b);
+        showUndo('Бюджет скопирован', () => mutate(async () => {
+          const ids = new Set(copies.map((b) => b.id));
+          setBudgets((prev) => prev.filter((b) => !ids.has(b.id)));
+          for (const id of ids) await backendRef.current.deleteBudget(id);
+        }));
+      }),
+    [mutate, showUndo],
+  );
+
+  // Значок «прошлый бюджет закончился, новый месяц без бюджета» (меню, «Ещё»).
+  // Гаснет, как только зашли в раздел; синхронизируется.
+  const budgetAlert = budgetEnded(budgets, budgetMonthKey(todayIso(), budgetShift), budgetSeen);
+  const dismissBudgetAlert = useCallback(
+    () =>
+      mutate(async () => {
+        const month = budgetMonthKey(todayIso(), budgetShift);
+        setBudgetSeen(month);
+        await backendRef.current.setSetting('budgetSeen', month);
+      }),
+    [mutate, budgetShift],
+  );
+
   // --- Настройки ------------------------------------------------------------
   const setBaseCurrencyPref = useCallback(
     (currency) =>
@@ -842,6 +949,16 @@ export function AppProvider({ children }) {
     [mutate, categories],
   );
 
+  const setBudgetShiftPref = useCallback(
+    (days) =>
+      mutate(async () => {
+        const next = normalizeShift(days);
+        await backendRef.current.setSetting('budgetShift', String(next));
+        setBudgetShift(next);
+      }),
+    [mutate],
+  );
+
   // Разделы нижнего меню: порядок и выбор (синхронизируется, как iconStyle).
   const setNavTabsPref = useCallback(
     (ids) =>
@@ -855,8 +972,8 @@ export function AppProvider({ children }) {
 
   // --- Резервная копия (единый JSON) ----------------------------------------
   const exportAll = useCallback(
-    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates }),
-    [baseCurrency, wallets, categories, tags, transactions, templates],
+    () => exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates, budgets, budgetShift }),
+    [baseCurrency, wallets, categories, tags, transactions, templates, budgets, budgetShift],
   );
 
   const importAll = useCallback(
@@ -937,6 +1054,9 @@ export function AppProvider({ children }) {
     wallets,
     tags,
     templates,
+    budgets,
+    budgetShift,
+    setBudgetShiftPref,
     baseCurrency,
     iconStyle,
     setIconStylePref,
@@ -985,6 +1105,12 @@ export function AppProvider({ children }) {
     saveTemplate,
     deleteTemplate,
     placeTemplateAt,
+    saveBudget,
+    deleteBudget,
+    placeBudgetAt,
+    copyBudgetMonth,
+    budgetAlert,
+    dismissBudgetAlert,
     undoToast,
     showUndo,
     dismissUndo,

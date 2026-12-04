@@ -11,6 +11,7 @@ export const NAV_SECTIONS = [
   { id: 'wallets', to: '/wallets', label: 'Кошельки', icon: '👛' },
   { id: 'templates', to: '/templates', label: 'Шаблоны', icon: '⚡' },
   { id: 'stats', to: '/stats', label: 'Статистика', icon: '📊' },
+  { id: 'budgets', to: '/budgets', label: 'Бюджет', icon: '🎯' },
   { id: 'categories', to: '/categories', label: 'Категории', icon: '🏷️' },
   { id: 'tags', to: '/tags', label: 'Теги', icon: '🔖' },
 ];

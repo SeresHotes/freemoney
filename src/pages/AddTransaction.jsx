@@ -8,6 +8,7 @@ import AmountInput from '../components/AmountInput';
 import { useApp } from '../context/AppContext';
 import { newId, todayIso, nowTime } from '../utils/format';
 import { CURRENCIES } from '../utils/currencies';
+import BudgetField from '../components/BudgetField';
 import RateField from '../components/RateField';
 import { useRateFields } from '../hooks/useRateFields';
 import { initialState, parsePositive, setMainAmount, stateFromLegs } from '../utils/transferRate';
@@ -110,6 +111,7 @@ export default function AddTransaction() {
   const [time, setTime] = useState(() => editingTx?.time || nowTime());
   const [note, setNote] = useState(() => editingTx?.note || prefill.note || '');
   const [tags, setTags] = useState(() => editingTx?.tags || prefill.tags || []);
+  const [budget, setBudget] = useState(() => editingTx?.budget || ''); // '' — автоматически
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -338,7 +340,7 @@ export default function AddTransaction() {
       id: editingTx?.id || newId(),
       date, time, type, amount: finalSigned, category, note: note.trim(), tags,
       wallet: walletId, currency: walletCurrency, origAmount, origCurrency,
-      groupId: '', rate,
+      groupId: '', rate, budget: isExpense ? budget : '',
     };
     setSaving(true);
     try {
@@ -481,6 +483,10 @@ export default function AddTransaction() {
             </>
           )}
         </div>
+
+        {isExpense && (
+          <BudgetField value={budget} onChange={setBudget} category={category} tags={tags} date={date} />
+        )}
 
         <label className="field">
           <span className="field__label">Заметка (необязательно)</span>

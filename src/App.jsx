@@ -22,6 +22,8 @@ import Settings from './pages/Settings';
 import NavSettings from './pages/NavSettings';
 import Templates from './pages/Templates';
 import TemplateEdit from './pages/TemplateEdit';
+import Budgets from './pages/Budgets';
+import BudgetEdit from './pages/BudgetEdit';
 import { LoadingScreen } from './pages/Gate';
 import DataTooNewScreen from './components/DataTooNewScreen';
 
@@ -84,6 +86,9 @@ function Shell() {
           <Route path="/templates" element={<Templates />} />
           <Route path="/templates/new" element={<TemplateEdit />} />
           <Route path="/templates/:id/edit" element={<TemplateEdit />} />
+          <Route path="/budgets" element={<Budgets />} />
+          <Route path="/budgets/new" element={<BudgetEdit />} />
+          <Route path="/budgets/:id/edit" element={<BudgetEdit />} />
           <Route
             path="/stats"
             element={

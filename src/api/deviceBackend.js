@@ -8,6 +8,7 @@ import { toCsv, parseCsv } from '../utils/csv';
 import { newId, toDatetime } from '../utils/format';
 import { normalizeTx, normalizeLegacyTx } from '../utils/model';
 import { normalizeTemplate, sortTemplates, renameInTemplates } from '../utils/templates';
+import { normalizeBudget, renameInBudgets, encodeList, decodeList } from '../utils/budgets';
 import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // archived в CSV — '1'/'' (пусто). Чтение понимает и старую строку 'active'/'archived'.
@@ -24,17 +25,19 @@ const FILES = {
   tags: 'tags.csv',
   settings: 'settings.csv',
   templates: 'templates.csv',
+  budgets: 'budgets.csv',
   // Служебное: версия данных в файлах (см. api/dataVersion.js).
   meta: 'meta.csv',
 };
 
-const TX_COLS = ['id', 'datetime', 'type', 'amount', 'category', 'note', 'tags', 'wallet', 'currency', 'origAmount', 'origCurrency', 'groupId', 'rate'];
+const TX_COLS = ['id', 'datetime', 'type', 'amount', 'category', 'note', 'tags', 'wallet', 'currency', 'origAmount', 'origCurrency', 'groupId', 'rate', 'budget'];
 const CAT_COLS = ['id', 'name', 'kind', 'archived', 'icon', 'color'];
 // Кошелёк идентифицируется по имени (колонка A), поле id упразднено.
 const WALLET_COLS = ['name', 'currency', 'archived', 'order', 'kind'];
 const TAG_COLS = ['name', 'archived'];
 // Шаблоны операций: пустая ячейка = поле не задано (см. utils/templates.js).
 const TEMPLATE_COLS = ['id', 'name', 'type', 'wallet', 'currency', 'amount', 'category', 'tags', 'note', 'order'];
+const BUDGET_COLS = ['id', 'name', 'month', 'amount', 'currency', 'categories', 'tags', 'rollover', 'carryFrom', 'order'];
 
 const path = (file) => `${FOLDER}/${file}`;
 
@@ -60,7 +63,7 @@ async function writeRows(file, header, rows) {
 // --- Сериализация сущностей -------------------------------------------------
 const txToRow = (t) => [
   t.id, toDatetime(t.date, t.time), t.type, t.amount, t.category || '', t.note || '', (t.tags || []).join(', '),
-  t.wallet || '', t.currency || '', t.origAmount ?? '', t.origCurrency || '', t.groupId || '', t.rate ?? '',
+  t.wallet || '', t.currency || '', t.origAmount ?? '', t.origCurrency || '', t.groupId || '', t.rate ?? '', t.budget || '',
 ];
 const rowToTx = (r) => {
   const dt = r[1] || '';
@@ -72,6 +75,7 @@ const rowToTx = (r) => {
     wallet: r[7] || '', currency: r[8] || '', origAmount: r[9] ? Number(r[9]) : null,
     origCurrency: r[10] || '', groupId: r[11] || '',
     rate: r[12] != null && r[12] !== '' ? Number(r[12]) : null,
+    budget: r[13] || '',
   });
 };
 const catToRow = (c) => [c.id, c.name, c.kind, encArch(c.archived), c.icon || DEFAULT_ICON, c.color || ''];
@@ -88,6 +92,15 @@ const rowToTemplate = (r, i) => normalizeTemplate({
   id: r[0], name: r[1], type: r[2], wallet: r[3], currency: r[4], amount: r[5], category: r[6],
   tags: (r[7] || '').split(',').map((s) => s.trim()).filter(Boolean), note: r[8],
   order: r[9] === '' || r[9] == null ? i : Number(r[9]),
+});
+
+const budgetToRow = (b) => [
+  b.id, b.name, b.month, b.amount, b.currency, encodeList(b.categories), encodeList(b.tags),
+  encArch(b.rollover), b.carryFrom, b.order ?? 0,
+];
+const rowToBudget = (r, i) => normalizeBudget({
+  id: r[0], name: r[1], month: r[2], amount: r[3], currency: r[4], categories: decodeList(r[5]),
+  tags: decodeList(r[6]), rollover: decArch(r[7]), carryFrom: r[8], order: r[9] === '' || r[9] == null ? i : Number(r[9]),
 });
 
 async function readAll(file, mapRow) {
@@ -129,6 +142,14 @@ export function createDeviceBackend() {
     const l = await loadTemplates();
     const changed = new Map(renameInTemplates(l, field, oldName, newName).map((t) => [t.id, t]));
     if (changed.size) await saveTemplates(l.map((t) => changed.get(t.id) || t));
+  };
+
+  const loadBudgets = async () => sortTemplates((await readAll(FILES.budgets, rowToBudget)).filter((b) => b.id));
+  const saveBudgets = (list) => writeRows(FILES.budgets, BUDGET_COLS, list.map(budgetToRow));
+  const renameBdg = async (field, oldName, newName) => {
+    const l = await loadBudgets();
+    const changed = new Map(renameInBudgets(l, field, oldName, newName).map((b) => [b.id, b]));
+    if (changed.size) await saveBudgets(l.map((b) => changed.get(b.id) || b));
   };
 
   const saveTx = (list) => writeRows(FILES.transactions, TX_COLS, list.map(txToRow));
@@ -175,8 +196,8 @@ export function createDeviceBackend() {
     },
 
     fetchAll: async () => {
-      const [transactions, categories, wallets, tags, settings, templates] = await Promise.all([
-        loadTx(), loadCats(), loadWallets(), loadTags(), loadSettings(), loadTemplates(),
+      const [transactions, categories, wallets, tags, settings, templates, budgets] = await Promise.all([
+        loadTx(), loadCats(), loadWallets(), loadTags(), loadSettings(), loadTemplates(), loadBudgets(),
       ]);
       return {
         transactions: transactions.sort((a, b) => (a.date < b.date ? -1 : 1)),
@@ -185,6 +206,7 @@ export function createDeviceBackend() {
         tags,
         settings,
         templates,
+        budgets,
       };
     },
 
@@ -215,6 +237,7 @@ export function createDeviceBackend() {
       const l = await loadTx();
       await saveTx(l.map((t) => (t.category === oldName ? { ...t, category: newName } : t)));
       await renameTpl('category', oldName, newName);
+      await renameBdg('categories', oldName, newName);
     },
 
     addWallet: async ({ name, currency, kind }) => { const l = await loadWallets(); l.push({ name, currency, archived: false, order: l.length, kind: kind || 'cash' }); await saveWallets(l); },
@@ -248,6 +271,7 @@ export function createDeviceBackend() {
           : t
       )));
       await renameTpl('tags', oldName, newName);
+      await renameBdg('tags', oldName, newName);
     },
 
     setSetting: async (key, value) => { const s = await loadSettings(); s[key] = value; await saveSettings(s); },
@@ -259,5 +283,12 @@ export function createDeviceBackend() {
       await saveTemplates(l.some((x) => x.id === rec.id) ? l.map((x) => (x.id === rec.id ? rec : x)) : [...l, rec]);
     },
     deleteTemplate: async (id) => { const l = await loadTemplates(); await saveTemplates(l.filter((t) => t.id !== id)); },
+
+    saveBudget: async (b) => {
+      const l = await loadBudgets();
+      const rec = normalizeBudget(b);
+      await saveBudgets(l.some((x) => x.id === rec.id) ? l.map((x) => (x.id === rec.id ? rec : x)) : [...l, rec]);
+    },
+    deleteBudget: async (id) => { const l = await loadBudgets(); await saveBudgets(l.filter((b) => b.id !== id)); },
   };
 }

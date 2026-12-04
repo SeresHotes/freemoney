@@ -6,13 +6,37 @@ import { ICON_STYLES } from '../utils/emojiArt';
 import { moreSections } from '../utils/navTabs';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { APP_VERSION, CHANNEL, IS_DEV_CHANNEL, SPREADSHEET_TITLE } from '../config';
-import { agoLabel } from '../utils/format';
+import { agoLabel, monthLabel, shortDay, todayIso } from '../utils/format';
+import { MAX_SHIFT, budgetMonthKey, budgetMonthRange } from '../utils/budgets';
 import { downloadTemplateXlsx, downloadTemplateCsv } from '../api/tableImport';
 import { forceUpdate } from '../components/UpdatePrompt';
 import { DATA_VERSION, DataTooNewError } from '../api/dataVersion';
 import { confirmDialog } from '../utils/confirm';
 
 // Версию подставляет сборка (vite define). Локально без vite — 'dev'.
+
+// Сдвиг бюджетного месяца; под списком — что получилось для текущего.
+const SHIFTS = Array.from({ length: 2 * MAX_SHIFT + 1 }, (_, i) => i - MAX_SHIFT);
+const shiftLabel = (n) => (n === 0 ? 'Без сдвига' : `${n > 0 ? '+' : '−'}${Math.abs(n)} дн.`);
+function BudgetShift() {
+  const { budgetShift, setBudgetShiftPref } = useApp();
+  const month = budgetMonthKey(todayIso(), budgetShift);
+  const { from, to } = budgetMonthRange(month, budgetShift);
+  return (
+    <section>
+      <h2 className="section-title">Бюджет</h2>
+      <label className="field">
+        <span className="field__label">Сдвиг начала месяца</span>
+        <select className="field__input field__input--select" value={budgetShift} onChange={(e) => setBudgetShiftPref(e.target.value)}>
+          {SHIFTS.map((n) => <option key={n} value={n}>{shiftLabel(n)}</option>)}
+        </select>
+        {budgetShift !== 0 && (
+          <span className="muted budget-edit__note">{monthLabel(month).replace(/\s*г\.?$/, '')}: {shortDay(from)} — {shortDay(to)}</span>
+        )}
+      </label>
+    </section>
+  );
+}
 
 // Кнопка «Обновить принудительно» — загрузить последнюю версию, не дожидаясь баннера.
 function ForceUpdateButton() {
@@ -414,7 +438,7 @@ function IconStyleSection() {
 
 export default function Settings() {
   const {
-    transactions, categories, wallets, baseCurrency, navTabs,
+    transactions, categories, wallets, baseCurrency, navTabs, budgetAlert,
     setBaseCurrencyPref, exportAll, importAll, resetAllData,
   } = useApp();
 
@@ -431,7 +455,7 @@ export default function Settings() {
     try {
       const text = await file.text();
       const r = await importAll(text);
-      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.deleted ? `, удалено операций ${r.deleted}` : ''}${r.templates ? `, шаблонов ${r.templates}` : ''}`);
+      setMessage(`Импортировано: кошельков ${r.wallets}, категорий ${r.categories}, тегов ${r.tags}, операций ${r.transactions}${r.deleted ? `, удалено операций ${r.deleted}` : ''}${r.templates ? `, шаблонов ${r.templates}` : ''}${r.budgets ? `, конвертов ${r.budgets}` : ''}`);
     } catch (err) {
       setMessage(err instanceof DataTooNewError
         ? `Файл создан более новой версией приложения (версия данных ${err.found ?? 'новее'}, приложение — до ${err.supported}). Обновите приложение и повторите импорт.`
@@ -471,7 +495,7 @@ export default function Settings() {
         <h2 className="section-title">Разделы</h2>
         <div className="settings-actions">
           {moreSections(navTabs).map((s) => (
-            <button key={s.id} className="btn btn--block" onClick={() => navigate(s.to)}>{s.icon} {s.label}</button>
+            <button key={s.id} className="btn btn--block" onClick={() => navigate(s.to)}>{s.icon} {s.label}{s.id === 'budgets' && budgetAlert && <span className="nav-dot" role="img" aria-label="новый месяц без бюджета" />}</button>
           ))}
         </div>
         <button className="btn btn--block" style={{ marginTop: '0.5rem' }} onClick={() => navigate('/settings/nav')}>
@@ -479,20 +503,8 @@ export default function Settings() {
         </button>
       </section>
 
-      <section>
-        <h2 className="section-title">Базовая валюта</h2>
-        <select
-          className="field__input field__input--select"
-          value={baseCurrency}
-          onChange={(e) => setBaseCurrencyPref(e.target.value)}
-          disabled={busy}
-        >
-          {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
-        </select>
-      </section>
-
-      <IconStyleSection />
-
+      {/* Порядок: разделы → данные (синхронизация, копия, импорт) → как работает
+          приложение → служебное. Сброс — необратимый, поэтому самый последний. */}
       <SyncSection />
 
       <section>
@@ -514,15 +526,20 @@ export default function Settings() {
       <TableImportSection />
 
       <section>
-        <h2 className="section-title">Данные</h2>
-        <p className="muted">
-          Кошельков: {wallets.length}, категорий: {categories.length}, операций: {transactions.length}
-        </p>
-        <button className="btn btn--block btn--danger" style={{ marginTop: '0.75rem' }} onClick={handleReset} disabled={busy}>
-          🗑️ Сбросить данные
-        </button>
-        {resetMessage && <p className="muted" style={{ marginTop: '0.5rem' }}>{resetMessage}</p>}
+        <h2 className="section-title">Базовая валюта</h2>
+        <select
+          className="field__input field__input--select"
+          value={baseCurrency}
+          onChange={(e) => setBaseCurrencyPref(e.target.value)}
+          disabled={busy}
+        >
+          {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+        </select>
       </section>
+
+      <BudgetShift />
+
+      <IconStyleSection />
 
       <section>
         <h2 className="section-title">О приложении</h2>
@@ -535,6 +552,17 @@ export default function Settings() {
           Иконки: <a href="https://github.com/microsoft/fluentui-emoji" target="_blank" rel="noreferrer">Fluent Emoji</a> © Microsoft (MIT),{' '}
           <a href="https://github.com/joypixels/emojione" target="_blank" rel="noreferrer">EmojiOne</a> © Ranks.com (CC BY 4.0).
         </p>
+      </section>
+
+      <section>
+        <h2 className="section-title">Данные</h2>
+        <p className="muted">
+          Кошельков: {wallets.length}, категорий: {categories.length}, операций: {transactions.length}
+        </p>
+        <button className="btn btn--block btn--danger" style={{ marginTop: '0.75rem' }} onClick={handleReset} disabled={busy}>
+          🗑️ Сбросить данные
+        </button>
+        {resetMessage && <p className="muted" style={{ marginTop: '0.5rem' }}>{resetMessage}</p>}
       </section>
     </div>
   );

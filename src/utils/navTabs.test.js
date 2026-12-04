@@ -18,7 +18,7 @@ describe('normalizeNavTabs', () => {
     expect(normalizeNavTabs('stats, tags')).toEqual(['stats', 'tags']);
   });
   it('незнакомые id (от более новой версии) и повторы игнорирует', () => {
-    expect(normalizeNavTabs('budget,stats,stats,wallets')).toEqual(['stats', 'wallets']);
+    expect(normalizeNavTabs('future,stats,stats,wallets')).toEqual(['stats', 'wallets']);
   });
   it('обрезает до лимита слотов', () => {
     expect(normalizeNavTabs(NAV_SECTIONS.map((s) => s.id))).toHaveLength(NAV_MAX_SLOTS);
@@ -32,8 +32,8 @@ describe('normalizeNavTabs', () => {
 });
 
 describe('moreSections — что попадает в «Ещё»', () => {
-  it('по умолчанию — статистика, категории, теги (кошельков нет)', () => {
-    expect(moreSections(DEFAULT_NAV_TABS).map((s) => s.id)).toEqual(['stats', 'categories', 'tags']);
+  it('по умолчанию — статистика, бюджеты, категории, теги (кошельков нет)', () => {
+    expect(moreSections(DEFAULT_NAV_TABS).map((s) => s.id)).toEqual(['stats', 'budgets', 'categories', 'tags']);
   });
   it('каждый раздел доступен ровно в одном месте: внизу или в «Ещё»', () => {
     const tabs = 'tags,stats';
@@ -74,7 +74,7 @@ describe('placeNavTab — перестановка, перенос, вытесн
     expect(placeNavTab(D, 'stats', null)).toEqual(D); // уже в «Ещё»
   });
   it('незнакомый id — без изменений; результат всегда нормализован', () => {
-    expect(placeNavTab(D, 'budget', 0)).toEqual(D);
+    expect(placeNavTab(D, 'future', 0)).toEqual(D);
     for (const id of NAV_SECTIONS.map((s) => s.id)) {
       for (const k of [null, 0, 1, 2, 3]) {
         const r = placeNavTab(D, id, k);

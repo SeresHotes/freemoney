@@ -2,6 +2,7 @@
 
 import { downloadFile } from '../utils/csv';
 import { isArchived, normalizeLegacyTx } from '../utils/model';
+import { normalizeShift } from '../utils/budgets';
 import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVersion';
 
 // Формат файла. v3: операция с deleted: true — удаление (старые версии приложения,
@@ -9,12 +10,13 @@ import { DATA_VERSION, FREE_SIGN_DATA_VERSION, checkDataVersion } from './dataVe
 // checkDataVersion(data.version, …, VERSION) ниже).
 const VERSION = 3;
 
-export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [] }) {
+export function exportBackup({ baseCurrency, wallets, categories, tags, transactions, templates = [], budgets = [], budgetShift = 0 }) {
   const payload = {
     app: 'freemoney',
     version: VERSION,
     dataVersion: DATA_VERSION,
     baseCurrency,
+    budgetShift,
     wallets: wallets.map((w) => ({ name: w.name, currency: w.currency, archived: !!w.archived, kind: w.kind || 'cash' })),
     categories: categories.map((c) => ({ name: c.name, kind: c.kind, archived: !!c.archived, icon: c.icon, color: c.color || '' })),
     tags: tags.map((t) => (typeof t === 'string' ? { name: t, archived: false } : { name: t.name, archived: !!t.archived })),
@@ -22,11 +24,15 @@ export function exportBackup({ baseCurrency, wallets, categories, tags, transact
       id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category,
       note: t.note, tags: t.tags, wallet: t.wallet, currency: t.currency,
       origAmount: t.origAmount, origCurrency: t.origCurrency, groupId: t.groupId,
-      time: t.time || '', rate: t.rate ?? null,
+      time: t.time || '', rate: t.rate ?? null, budget: t.budget || '',
     })),
     templates: templates.map((t) => ({
       id: t.id, name: t.name, type: t.type, wallet: t.wallet, currency: t.currency, amount: t.amount,
       category: t.category, tags: t.tags, note: t.note, order: t.order ?? 0,
+    })),
+    budgets: budgets.map((b) => ({
+      id: b.id, name: b.name, month: b.month, amount: b.amount, currency: b.currency, categories: b.categories,
+      tags: b.tags, rollover: b.rollover, carryFrom: b.carryFrom, order: b.order ?? 0,
     })),
   };
   downloadFile('freemoney-backup.json', JSON.stringify(payload, null, 2), 'application/json');
@@ -45,7 +51,7 @@ export async function importBackup(text, backend, current) {
   // Бэкап до свободного знака расхода/дохода — знак приводим по типу.
   const legacySign = (Number(data.dataVersion) || 0) < FREE_SIGN_DATA_VERSION;
 
-  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, deleted: 0, templates: 0 };
+  const result = { wallets: 0, categories: 0, tags: 0, transactions: 0, deleted: 0, templates: 0, budgets: 0 };
 
   // Кошельки — по имени (upsert). Для старых бэкапов (с полем id и t.wallet=id)
   // строим карту old.id → имя, чтобы перевести ссылки операций на имя кошелька.
@@ -137,8 +143,16 @@ export async function importBackup(text, backend, current) {
     result.templates += 1;
   }
 
+  // Бюджеты — по id (upsert). В бэкапах до появления бюджетов поля нет.
+  for (const b of data.budgets || []) {
+    if (!b?.id || !b.name) continue;
+    await backend.saveBudget(b);
+    result.budgets += 1;
+  }
+
   // Базовая валюта.
   if (data.baseCurrency) await backend.setSetting('baseCurrency', data.baseCurrency);
+  if (data.budgetShift != null) await backend.setSetting('budgetShift', String(normalizeShift(data.budgetShift)));
 
   return result;
 }

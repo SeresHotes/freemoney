@@ -3,7 +3,7 @@
 // Схема листов — ПОЛНЫЙ суперсет полей приложения (ничего не теряется при
 // round-trip) плюс служебные колонки синхронизации `updatedAt` и `deleted`:
 //   Transactions: id|datetime|type|amount|category|note|tags|wallet|currency|
-//                 origAmount|origCurrency|groupId|rate|updatedAt|deleted   (A:O)
+//                 origAmount|origCurrency|groupId|rate|updatedAt|deleted|budget (A:P)
 //     datetime — всегда «YYYY-MM-DD HH:MM:SS» (в приложении хранится как date + time)
 //     type    — expense|income|transfer|adjust|interest
 //     amount  — ЗНАКОВЫЙ: расход/перевод-из/списание < 0, доход/перевод-в > 0
@@ -23,6 +23,11 @@
 //               updatedAt|deleted                                            (A:L)
 //     шаблоны операций (см. utils/templates.js); пустая ячейка = поле не задано,
 //     amount — ВЕЛИЧИНА (знак даёт type expense|income). deleted — tombstone.
+//   Budgets:    id|name|month|amount|currency|categories|tags|rollover|carryFrom|
+//               order|updatedAt|deleted                                       (A:L)
+//     конверты бюджета по месяцам (см. utils/budgets.js); списки — по строке на
+//     значение. Transactions.budget: пусто — автоматически, id конверта — выбран
+//     руками, none — вне конвертов.
 //
 // updatedAt — метка последнего изменения для LWW-мерджа; в таблице хранится
 // читаемым datetime «YYYY-MM-DD HH:MM:SS» (как время операций), внутри приложения —
@@ -52,6 +57,7 @@ import { toDatetime } from '../utils/format';
 import { DATA_VERSION, checkDataVersion } from './dataVersion';
 import { normalizeTx } from '../utils/model';
 import { normalizeTemplate } from '../utils/templates';
+import { normalizeBudget, encodeList, decodeList, decodeLimits } from '../utils/budgets';
 
 export const SHEET_TX = 'Transactions';
 export const SHEET_CAT = 'Categories';
@@ -59,13 +65,16 @@ export const SHEET_WALLET = 'Wallets';
 export const SHEET_TAG = 'Tags';
 export const SHEET_SETTINGS = 'Settings';
 export const SHEET_TEMPLATE = 'Templates';
+export const SHEET_BUDGET = 'Budgets';
 export const SHEET_META = '_Meta'; // служебный: версия схемы, не синхронизируется
 
 const TX_HEADER = [
   'id', 'datetime', 'type', 'amount', 'category', 'note', 'tags',
   'wallet', 'currency', 'origAmount', 'origCurrency', 'groupId', 'rate',
-  'updatedAt', 'deleted',
+  'updatedAt', 'deleted', 'budget',
 ];
+// ЗАМОРОЖЕННЫЙ снапшот шапки операций v1–v6 (до колонки budget) — для миграций A1:O1.
+const TX_HEADER_V6 = TX_HEADER.slice(0, 15);
 // ВАЖНО: новые колонки (id/order/updatedAt/deleted) добавлены В КОНЕЦ, а старые
 // name|kind|status|icon остаются на местах A–D. Иначе у существующих таблиц
 // (старая схема name|kind|status|icon) данные читались бы со сдвигом.
@@ -83,6 +92,9 @@ const SETTINGS_HEADER = ['key', 'value', 'updatedAt'];
 const TEMPLATE_HEADER = [
   'id', 'name', 'type', 'wallet', 'currency', 'amount', 'category', 'tags', 'note',
   'order', 'updatedAt', 'deleted',
+];
+const BUDGET_HEADER = [
+  'id', 'name', 'month', 'amount', 'currency', 'categories', 'tags', 'rollover', 'carryFrom', 'order', 'updatedAt', 'deleted',
 ];
 const META_HEADER = ['key', 'value'];
 const SCHEMA_VERSION_KEY = 'schemaVersion';
@@ -104,7 +116,7 @@ const MIGRATIONS = [
     // имя делает следующая миграция (v1 → v2). Нельзя ссылаться на актуальный
     // WALLET_HEADER — он уже без id.
     await batchUpdateValues(id, [
-      { range: `${SHEET_TX}!A1:O1`, values: [TX_HEADER] },
+      { range: `${SHEET_TX}!A1:O1`, values: [TX_HEADER_V6] },
       { range: `${SHEET_CAT}!A1:H1`, values: [CAT_HEADER_V4] },
       { range: `${SHEET_WALLET}!A1:I1`, values: [['id', 'name', 'currency', 'status', 'order', 'kind', 'rate', 'updatedAt', 'deleted']] },
       { range: `${SHEET_TAG}!A1:D1`, values: [TAG_HEADER] },
@@ -130,7 +142,7 @@ const MIGRATIONS = [
     const stamp = encStamp(Date.now());
     let txChanged = false;
     const migratedTx = txSheet.slice(1).map((r) => {
-      const row = TX_HEADER.map((_, c) => r[c] ?? '');
+      const row = TX_HEADER_V6.map((_, c) => r[c] ?? '');
       const name = idToName[r[7]];
       if (name && name !== r[7]) { row[7] = name; row[13] = stamp; txChanged = true; }
       return row;
@@ -149,7 +161,7 @@ const MIGRATIONS = [
   // переписываются разовым full-rewrite в syncNow (см. флаг fmtmig3).
   async (id) => {
     await batchUpdateValues(id, [
-      { range: `${SHEET_TX}!A1:O1`, values: [TX_HEADER] },
+      { range: `${SHEET_TX}!A1:O1`, values: [TX_HEADER_V6] },
       { range: `${SHEET_CAT}!A1:H1`, values: [CAT_HEADER_V4] },
       { range: `${SHEET_WALLET}!A1:H1`, values: [WALLET_HEADER_V3] },
       { range: `${SHEET_TAG}!A1:D1`, values: [TAG_HEADER] },
@@ -180,6 +192,27 @@ const MIGRATIONS = [
   // Идемпотентно. Старые версии приложения лист не знают и не трогают.
   async (id) => {
     await updateValues(id, `${SHEET_TEMPLATE}!A1:L1`, [TEMPLATE_HEADER]);
+  },
+  // v6 → v7: бюджеты — новый лист Budgets (заводит ensureSyncSchema) и колонка P
+  // (budget) у операций. Только шапки. Идемпотентно.
+  async (id) => {
+    await batchUpdateValues(id, [
+      { range: `${SHEET_TX}!A1:P1`, values: [TX_HEADER] },
+      { range: `${SHEET_BUDGET}!A1:L1`, values: [BUDGET_HEADER] },
+    ]);
+  },
+  // v7 → v8: конверты стали помесячными. Таблицы, где успел побывать dev-канал на v7,
+  // хранят прежнюю раскладку (limits в D, rolloverFrom в G) — переписываем строки.
+  // Идемпотентно: новая шапка — пропуск.
+  async (id) => {
+    const rows = await getValues(id, `${SHEET_BUDGET}!A1:J`);
+    if (rows[0]?.[3] !== 'limits') return;
+    const migrated = rows.slice(1).filter((r) => r[0]).map((r, i) => budgetToRow(normalizeBudget({
+      id: r[0], name: r[1], currency: r[2], limits: decodeLimits(r[3]), categories: decodeList(r[4]),
+      tags: decodeList(r[5]), rolloverFrom: r[6], order: r[7] || i, updatedAt: decStamp(r[8]), deleted: decBool(r[9]),
+    })));
+    await clearValues(id, `${SHEET_BUDGET}!A1:J`);
+    await updateValues(id, `${SHEET_BUDGET}!A1`, [BUDGET_HEADER, ...migrated]);
   },
 ];
 // Текущая версия схемы = число миграций. Пре-версионные таблицы (без листа _Meta)
@@ -236,7 +269,7 @@ function txToRow(t) {
   return [
     t.id, datetime, t.type, t.amount, t.category || '', t.note || '', serializeTags(t.tags),
     t.wallet || '', t.currency || '', t.origAmount ?? '', t.origCurrency || '', t.groupId || '',
-    t.rate ?? '', encStamp(t.updatedAt), encBool(t.deleted),
+    t.rate ?? '', encStamp(t.updatedAt), encBool(t.deleted), t.budget || '',
   ];
 }
 function rowToTx(r) {
@@ -264,6 +297,7 @@ function rowToTx(r) {
     rate,
     updatedAt: decStamp(r[13]),
     deleted: decBool(r[14]),
+    budget: r[15] || '',
   });
 }
 
@@ -338,6 +372,29 @@ function rowToTemplate(r, index) {
   });
 }
 
+function budgetToRow(b) {
+  return [
+    b.id, b.name || '', b.month || '', b.amount ?? 0, b.currency || '', encodeList(b.categories), encodeList(b.tags),
+    encBool(b.rollover), b.carryFrom || '', b.order ?? 0, encStamp(b.updatedAt), encBool(b.deleted),
+  ];
+}
+function rowToBudget(r, index) {
+  return normalizeBudget({
+    id: r[0] || '',
+    name: r[1] || '',
+    month: r[2] || '',
+    amount: decNum(r[3]),
+    currency: r[4] || '',
+    categories: decodeList(r[5]),
+    tags: decodeList(r[6]),
+    rollover: decBool(r[7]),
+    carryFrom: r[8] || '',
+    order: r[9] === '' || r[9] == null ? index : decNum(r[9]),
+    updatedAt: decStamp(r[10]),
+    deleted: decBool(r[11]),
+  });
+}
+
 function settingToRow(s) {
   return [s.key, s.value ?? '', encStamp(s.updatedAt)];
 }
@@ -353,6 +410,7 @@ const ENTITY = {
   tags: { sheet: SHEET_TAG, width: TAG_HEADER.length, toRow: tagToRow, fromRow: rowToTag },
   settings: { sheet: SHEET_SETTINGS, width: SETTINGS_HEADER.length, toRow: settingToRow, fromRow: rowToSetting },
   templates: { sheet: SHEET_TEMPLATE, width: TEMPLATE_HEADER.length, toRow: templateToRow, fromRow: rowToTemplate },
+  budgets: { sheet: SHEET_BUDGET, width: BUDGET_HEADER.length, toRow: budgetToRow, fromRow: rowToBudget },
 };
 
 // --- Неизвестные колонки (таблица на более новой схеме) ----------------------
@@ -433,6 +491,7 @@ export async function initSpreadsheet(title = SPREADSHEET_TITLE) {
     { properties: { title: SHEET_TAG } },
     { properties: { title: SHEET_SETTINGS } },
     { properties: { title: SHEET_TEMPLATE } },
+    { properties: { title: SHEET_BUDGET } },
     { properties: { title: SHEET_META } },
   ]);
   const id = spreadsheet.spreadsheetId;
@@ -442,6 +501,7 @@ export async function initSpreadsheet(title = SPREADSHEET_TITLE) {
   await updateValues(id, `${SHEET_TAG}!A1`, [TAG_HEADER]);
   await updateValues(id, `${SHEET_SETTINGS}!A1`, [SETTINGS_HEADER]);
   await updateValues(id, `${SHEET_TEMPLATE}!A1`, [TEMPLATE_HEADER]);
+  await updateValues(id, `${SHEET_BUDGET}!A1`, [BUDGET_HEADER]);
   // Свежая таблица уже на актуальной схеме — сразу проставляем версию.
   await writeSchemaVersion(id, SCHEMA_VERSION);
   return id;
@@ -499,6 +559,10 @@ export async function ensureSyncSchema(id) {
     await addSheet(id, SHEET_TEMPLATE);
     await updateValues(id, `${SHEET_TEMPLATE}!A1`, [TEMPLATE_HEADER]);
   }
+  if (!titles.has(SHEET_BUDGET)) {
+    await addSheet(id, SHEET_BUDGET);
+    await updateValues(id, `${SHEET_BUDGET}!A1`, [BUDGET_HEADER]);
+  }
 
   if (!metaExists) await addSheet(id, SHEET_META);
 
@@ -526,7 +590,7 @@ export async function fetchAllForSync(id) {
   entities.forEach((entity, i) => {
     const rows = sheets[i];
     sheetWidth[entity] = rows.reduce((w, r) => Math.max(w, r.length), 0);
-    // Первая строка — шапка. Кошельки/теги/настройки/шаблоны идентифицируются по колонке A.
+    // Первая строка — шапка. Остальные сущности идентифицируются по колонке A.
     out[entity] = rows.slice(1).filter((r) => r[0]).map((r, index) => fromSheetRow(entity, r, index));
   });
   return out;
