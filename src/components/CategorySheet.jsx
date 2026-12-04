@@ -1,6 +1,7 @@
 import BottomSheet from './BottomSheet';
+import CategoryBars from './CategoryBars';
 import CategoryIcon from './CategoryIcon';
-import { compactNumber, dateLabel, dayLabel, monthLabel } from '../utils/format';
+import { dateLabel, dayLabel } from '../utils/format';
 
 // Шторка «почему так много» с главной: категория за период против прошлых
 // периодов, все её операции (прокручиваются, сначала крупные) и переходы в операции и статистику.
@@ -8,7 +9,6 @@ import { compactNumber, dateLabel, dayLabel, monthLabel } from '../utils/format'
 // cat: { name, icon, color }; insight — categoryInsight(...).
 export default function CategorySheet({ cat, insight, period, title, formatValue, onClose, onPick, onOps, onStats, onOpen }) {
   const { at, total, ops, bars, avg, trend } = insight;
-  const max = Math.max(...bars.map((b) => b.value), 1);
   const color = cat.color || 'var(--accent)';
   const round = (v) => formatValue(Math.round(v));
   const note = trend === 'same' ? 'как обычно'
@@ -29,20 +29,13 @@ export default function CategorySheet({ cat, insight, period, title, formatValue
   return (
     <BottomSheet title={title} onClose={onClose} full header={header}>
       {bars.length > 1 && (
-        <div className="cat-sheet__bars">
-          {bars.map((b) => (
-            <button
-              key={b.key}
-              className={`cat-sheet__col${b.selected ? ' is-selected' : ''}`}
-              aria-pressed={b.selected}
-              onClick={() => onPick(b.key === at ? '' : b.key)}
-            >
-              <span>{compactNumber(b.value)}</span>
-              <span className="cat-sheet__bar" style={{ height: `${Math.max(2, (Math.max(0, b.value) / max) * 64)}px`, background: color }} />
-              <span>{period === 'month' ? monthLabel(b.key).slice(0, 3) : b.key}</span>
-            </button>
-          ))}
-        </div>
+        <CategoryBars
+          key={cat.name}
+          bars={bars}
+          byMonth={period === 'month'}
+          color={color}
+          onPick={(key) => onPick(key === at ? '' : key)}
+        />
       )}
       {ops.length > 0 && <div className="muted cat-sheet__title">Операции, сначала крупные</div>}
       {/* прокручиваются только операции; другой столбик — список с начала */}
