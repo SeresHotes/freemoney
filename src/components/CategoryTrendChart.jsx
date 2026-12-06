@@ -1,4 +1,5 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
+import { lowContrast } from '../utils/categoryColors';
 
 const TOOLTIP_STYLE = {
   background: '#1e293b',
@@ -29,6 +30,7 @@ export default function CategoryTrendChart({ data, series, formatValue, formatAx
               dataKey={s.name}
               stackId="e"
               fill={s.color}
+              stroke={lowContrast(s.color) ? 'var(--muted)' : undefined}
               radius={i === series.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0]}
             />
           ))}

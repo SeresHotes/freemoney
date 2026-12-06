@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { COLOR_PALETTE, isColor, tintId } from '../utils/categoryColors';
+import { COLOR_PALETTE, EDGE_FILTER_ID, isColor, lowContrast, tintId } from '../utils/categoryColors';
 import { OTHER_COLOR } from '../utils/chartColors';
 
 // Иконки категорий (эмодзи) рисуются «бесцветными» и тонируются в цвет
@@ -11,6 +11,21 @@ import { OTHER_COLOR } from '../utils/chartColors';
 const ch = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
+// Светлая обводка по контуру рисунка — для цветов, сливающихся с тёмным фоном.
+function Edge({ from }) {
+  return (
+    <>
+      <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="edge-shape" />
+      <feFlood floodColor="#94a3b8" />
+      <feComposite in2="edge-shape" operator="in" result="edge" />
+      <feMerge>
+        <feMergeNode in="edge" />
+        <feMergeNode in={from} />
+      </feMerge>
+    </>
+  );
+}
+
 function Tint({ color }) {
   const fn = (i) => {
     const c = ch(color, i);
@@ -19,11 +34,12 @@ function Tint({ color }) {
   return (
     <filter id={tintId(color)} colorInterpolationFilters="sRGB">
       <feColorMatrix type="saturate" values="0" />
-      <feComponentTransfer>
+      <feComponentTransfer result="tinted">
         <feFuncR type="table" tableValues={fn(0)} />
         <feFuncG type="table" tableValues={fn(1)} />
         <feFuncB type="table" tableValues={fn(2)} />
       </feComponentTransfer>
+      {lowContrast(color) && <Edge from="tinted" />}
     </filter>
   );
 }
@@ -36,7 +52,10 @@ export default function CategoryTints() {
   }, [categories]);
   return (
     <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
-      <defs>{colors.map((c) => <Tint key={c} color={c} />)}</defs>
+      <defs>
+        {colors.map((c) => <Tint key={c} color={c} />)}
+        <filter id={EDGE_FILTER_ID}><Edge from="SourceGraphic" /></filter>
+      </defs>
     </svg>
   );
 }

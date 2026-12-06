@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { compactNumber, monthLabel } from '../utils/format';
+import { lowContrast } from '../utils/categoryColors';
 
 const BAR_H = 64; // px, высота самого высокого столбика на виду
 
@@ -64,7 +65,7 @@ export default function CategoryBars({ bars, byMonth, color, onPick }) {
           <span>{compactNumber(b.value)}</span>
           <span
             className="cat-sheet__bar"
-            style={{ height: `${Math.max(2, Math.min(1, Math.max(0, b.value) / max) * BAR_H)}px`, background: color }}
+            style={{ height: `${Math.max(2, Math.min(1, Math.max(0, b.value) / max) * BAR_H)}px`, background: color, boxShadow: lowContrast(color) ? 'inset 0 0 0 1px var(--muted)' : undefined }}
           />
           <span>{label(b.key)}</span>
         </button>

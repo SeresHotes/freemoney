@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { tintFilter } from '../utils/categoryColors';
+import { EDGE_FILTER_ID, lowContrast, tintFilter } from '../utils/categoryColors';
 import { ensureArt, getArt } from '../utils/emojiArt';
 
 // Рисовка эмодзи в выбранном стиле; если её группа ещё не загружена — грузит и перерисовывается.
@@ -39,7 +39,7 @@ export default function CategoryIcon({ icon, color, className, x, y, size, iconS
         {...box}
         viewBox={`0 0 ${w} ${h}`}
         className={`${cls} cat-icon--art`}
-        style={a.tint && color ? { color } : undefined}
+        style={a.tint && color ? { color, filter: lowContrast(color) ? `url(#${EDGE_FILTER_ID})` : undefined } : undefined}
         aria-hidden="true"
         dangerouslySetInnerHTML={{ __html: body }}
       />

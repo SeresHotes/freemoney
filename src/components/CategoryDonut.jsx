@@ -1,12 +1,13 @@
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
+import { inkOn, lowContrast } from '../utils/categoryColors';
 
 const RAD = Math.PI / 180;
 // Подпись не рисуем, если сегмент слишком мал для текста: по доле или по
 // длине дуги / толщине кольца (на маленьком донате кольцо тонкое).
 const MIN_PERCENT = 0.04;
 
-// Процент доли прямо на сегменте кольца (тёмный текст — палитра светлая).
-function renderPercent({ cx, cy, midAngle, innerRadius, outerRadius, percent }) {
+// Процент доли прямо на сегменте кольца: тёмный текст на светлом цвете, белый — на тёмном.
+function renderPercent({ cx, cy, midAngle, innerRadius, outerRadius, percent, fill }) {
   const thickness = outerRadius - innerRadius;
   const r = innerRadius + thickness / 2;
   const fontSize = Math.min(13, Math.max(9, thickness * 0.42));
@@ -17,7 +18,7 @@ function renderPercent({ cx, cy, midAngle, innerRadius, outerRadius, percent }) 
     <text
       x={cx + r * Math.cos(-midAngle * RAD)}
       y={cy + r * Math.sin(-midAngle * RAD)}
-      fill="#0f172a"
+      fill={inkOn(fill)}
       fontSize={fontSize}
       fontWeight={700}
       textAnchor="middle"
@@ -50,7 +51,7 @@ export default function CategoryDonut({ data, colors, formatValue, center, heigh
             // проценты пропадают. Без анимации подписи видны всегда.
             isAnimationActive={false}
           >
-            {data.map((entry, i) => <Cell key={entry.name} fill={colors[i % colors.length]} />)}
+            {data.map((entry, i) => <Cell key={entry.name} fill={colors[i % colors.length]} stroke={lowContrast(colors[i % colors.length]) ? 'var(--muted)' : 'none'} />)}
           </Pie>
           <Tooltip formatter={formatValue} />
         </PieChart>

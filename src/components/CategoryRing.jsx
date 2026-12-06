@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NAME_LINE_H, arcPath, fmtPercent, layoutRing, sideWidth } from '../utils/ringLayout';
 import { CATEGORY_COLORS, OTHER_COLOR } from '../utils/chartColors';
+import { inkOn, lowContrast } from '../utils/categoryColors';
 import { headsToCenter, inCenter } from '../utils/ringGesture';
 import CategoryIcon from './CategoryIcon';
 
@@ -118,15 +119,6 @@ function wrapName(name, maxW, maxLines) {
     lines.splice(0, lines.length, ...head, lines.slice(maxLines - 1).join(' '));
   }
   return { lines: lines.map((l) => fitText(l, maxW * SLACK, fontSize)), fontSize };
-}
-
-// Цвет текста поверх заливки: тёмный на светлой, белый на тёмной.
-function inkOn(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#0f172a' : '#ffffff';
 }
 
 // Процент на сегменте: по центру толщины кольца, если влезает по дуге и толщине.
@@ -301,7 +293,7 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
               key={s.name}
               d={arcPath(g.cx, g.cy, g.r0, isHeld(s) ? g.R + HELD_GROW : g.R, s.a0, s.a1)}
               fill={s.color}
-              className={`ring__slice${isHeld(s) ? ' is-held' : ''}`}
+              className={`ring__slice${isHeld(s) ? ' is-held' : ''}${lowContrast(s.color) ? ' ring__slice--edge' : ''}`}
               {...pressProps(s)}
             >
               <title>{`${s.name}: ${formatValue(s.value)} (${fmtPercent(s.percent)})`}</title>
@@ -330,7 +322,7 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
               key={`l-${s.name}`}
               points={a.points.map((pt) => pt.join(',')).join(' ')}
               fill="none"
-              stroke={s.color}
+              stroke={lowContrast(s.color) ? 'var(--muted)' : s.color}
               strokeWidth="1.3"
               strokeLinejoin="round"
               className={`ring__line${s.name === held ? ' is-held' : ''}`}
@@ -353,7 +345,7 @@ export default function CategoryRing({ data, center, formatValue, onSelect, onDe
                 {/* иконка — цветом категории (аутлайн Lucide или тонированный эмодзи) */}
                 <CategoryIcon icon={s.icon} color={s.color} x={x} y={top + mode.icon / 2} size={mode.icon} />
                 {pctHere && (
-                  <text x={x + mode.icon * 0.32} y={top + 5} dominantBaseline="central" fontSize={PCT_FS} className="ring__pct" fill={s.color}>
+                  <text x={x + mode.icon * 0.32} y={top + 5} dominantBaseline="central" fontSize={PCT_FS} className="ring__pct" fill={lowContrast(s.color) ? 'var(--muted)' : s.color}>
                     {pctHere}
                   </text>
                 )}
