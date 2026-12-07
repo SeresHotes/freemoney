@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
 import {
-  DateSheetBody, DeleteButton, EntryPage, EntryTitle, FxBlock, HeadSwitch, NoteInput, PadDisplay,
-  PadTag, PickList, WalletButton, WhenButton, quickKey,
+  DateSheetBody, DeleteButton, EntryPage, FxBlock, HeadSwitch, NoteInput, PadDisplay,
+  PadTag, PickList, RowIcon, WalletButton, WhenButton, quickKey,
 } from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
@@ -15,8 +15,8 @@ import { useEntryPad, usePadField, useRateLock } from '../hooks/useEntryPad';
 import { parsePositive, stateFromLegs } from '../utils/transferRate';
 import { confirmDialog } from '../utils/confirm';
 
-// Долг — в стиле формы расхода: куда ушли / откуда пришли деньги — переключателем,
-// человек и кошелёк — в карточке суммы (шторками), сумма — калькулятором.
+// Долг — как перевод: «Отдал / Получил» — в шапке, в карточке откуда (сверху) →
+// сумма → куда (снизу); человек и кошелёк — шторками, сумма — калькулятором.
 
 const NEW = '__new__';
 
@@ -187,11 +187,41 @@ export default function Debt() {
     key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === workWallet,
   }));
 
+  // Человек — строка карточки; новый — сразу поле имени, ▾ — выбрать из списка.
+  const whoRow = (prefix) => (isNew ? (
+    <div className="entry-wallet entry-wallet--input">
+      <RowIcon icon="👤" />
+      <span className="entry-wallet__prefix">{prefix}</span>
+      <input className="entry-wallet__input" type="text" placeholder="Имя" aria-label="Имя" value={newName} onChange={(e) => setNewName(e.target.value)} />
+      {debtWallets.length > 0 && (
+        <button type="button" className="entry-wallet__pick" onClick={() => setSheet('who')} aria-label="Выбрать из списка">▾</button>
+      )}
+    </div>
+  ) : (
+    <WalletButton
+      icon="👤"
+      prefix={prefix}
+      name={counterpartyName}
+      currency={counterparty?.currency}
+      balance={whoBalance}
+      onClick={editing ? undefined : () => setSheet('who')}
+    />
+  ));
+  const walletRow = (prefix) => (
+    <WalletButton prefix={prefix} name={workWallet} currency={work?.currency} balance={work ? walletBalance(transactions, work.name) : null} onClick={() => setSheet('wallet')} />
+  );
+  const gave = direction === 'out';
+
   return (
     <EntryPage
       header={(
         <>
-          <EntryTitle>{editing ? 'Правка долга' : 'Долг'}</EntryTitle>
+          <HeadSwitch
+            label="Что произошло"
+            value={direction}
+            onChange={setDirection}
+            options={[['out', 'Отдал', 'expense'], ['in', 'Получил', 'income']]}
+          />
           {editing && <DeleteButton label="Удалить запись долга" onClick={remove} disabled={saving} />}
         </>
       )}
@@ -199,7 +229,7 @@ export default function Debt() {
       onSubmit={submit}
       pad={calc.padProps({ quick, formRef, disabled: saving })}
       after={sheet && (
-        <BottomSheet ref={sheetRef} title={{ who: 'Кому / от кого', wallet: 'Кошелёк', date: 'Дата и время' }[sheet]} onClose={() => setSheet(null)}>
+        <BottomSheet ref={sheetRef} title={{ who: 'Кто', wallet: 'Кошелёк', date: 'Дата и время' }[sheet]} onClose={() => setSheet(null)}>
           <div className="entry-sheet">
             {sheet === 'who' && <PickList items={whoItems} onPick={(n) => { setCounterpartyName(n); closeSheet(); }} />}
             {sheet === 'wallet' && <PickList items={walletItems} onPick={(n) => { setWorkWallet(n); closeSheet(); }} />}
@@ -208,37 +238,23 @@ export default function Debt() {
         </BottomSheet>
       )}
     >
-      <HeadSwitch
-        label="Что произошло"
-        value={direction}
-        onChange={setDirection}
-        options={[['out', 'Деньги ушли', 'expense'], ['in', 'Деньги пришли', 'income']]}
-      />
-
+      {/* Как перевод: откуда (сверху) → сумма → куда (снизу). Отдал — из кошелька
+          человеку, получил — от человека в кошелёк. */}
       <div className="entry-card">
-        <WalletButton
-          icon="👤"
-          name={isNew ? '' : counterpartyName}
-          placeholder="Новый человек"
-          currency={counterparty?.currency}
-          balance={whoBalance}
-          onClick={editing ? undefined : () => setSheet('who')}
-        />
-        {isNew && (
-          <input className="field__input entry-name" type="text" placeholder="Имя" aria-label="Имя" value={newName} onChange={(e) => setNewName(e.target.value)} />
-        )}
-        <WalletButton name={workWallet} currency={work?.currency} balance={work ? walletBalance(transactions, work.name) : null} onClick={() => setSheet('wallet')} />
+        {gave ? walletRow('Из') : whoRow('От')}
         {different ? (
           <FxBlock
             calc={calc}
             rf={rf}
             lock={lock}
+            reverse={!gave}
             top={{ left: <PadTag>{work?.currency}</PadTag>, label: `Сумма, ${work?.currency}` }}
             bottom={{ left: <PadTag>{debtCurrency}</PadTag>, label: `Сумма в валюте долга, ${debtCurrency}` }}
           />
         ) : (
           <PadDisplay calc={calc} field="out" right={<span className="entry-display__unit">{work?.currency}</span>} />
         )}
+        {gave ? whoRow('Кому') : walletRow('В')}
       </div>
 
       <NoteInput value={note} onChange={setNote} placeholder="За что" />

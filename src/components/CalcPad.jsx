@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 // Клавиатура-калькулятор форм операций, прижата к низу экрана.
 // Логика клавиш — utils/calcPad.js. Большая клавиша справа: пока набрано
@@ -14,6 +14,13 @@ const ROWS = [
 ];
 const OPS = ['÷', '×', '−', '+'];
 const HOLD_MS = 450;
+
+// Физическая клавиатура (компьютер): клавиша → клавиша калькулятора.
+const KEYMAP = {
+  '+': '+', '-': '−', '*': '×', x: '×', '/': '÷', ':': '÷', ',': ',', '.': ',',
+  '(': '()', ')': '()', Backspace: '⌫', Escape: 'clear', Delete: 'clear',
+};
+const isTyping = (el) => Boolean(el?.matches?.('input, textarea, select, [contenteditable="true"]'));
 
 export default function CalcPad({ onKey, isExpr, onGo, quick, disabled }) {
   // Кнопки не забирают фокус: иначе на компьютере фокус уходит с формы.
@@ -36,6 +43,29 @@ export default function CalcPad({ onKey, isExpr, onGo, quick, disabled }) {
     if (held.current) { held.current = false; return; }
     onKey('⌫');
   };
+
+  // С физической клавиатуры — те же клавиши, Enter / = — «=» или «✓». Пока
+  // курсор в текстовом поле (заметка) или открыта шторка, клавиши не перехватываем.
+  const live = useRef({ onKey, onGo, disabled });
+  live.current = { onKey, onGo, disabled };
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (document.querySelector('.wallet-sheet, dialog.confirm[open]')) return;
+      const cur = live.current;
+      if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        if (!cur.disabled) cur.onGo();
+        return;
+      }
+      const k = /^[0-9]$/.test(e.key) ? e.key : KEYMAP[e.key];
+      if (!k) return;
+      e.preventDefault();
+      cur.onKey(k);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const label = (k) => {
     if (k === 'value') {

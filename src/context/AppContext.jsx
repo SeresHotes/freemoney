@@ -711,16 +711,18 @@ export function AppProvider({ children }) {
   );
 
   // Задать реальный баланс кошелька — создаёт операцию-корректировку на разницу.
+  // Корректировка: довести баланс до actual. date/time — момент корректировки
+  // (по умолчанию — сейчас), base — баланс на этот момент (по умолчанию — текущий).
   const setWalletBalance = useCallback(
-    (wallet, actual) =>
+    (wallet, actual, { date, time, base } = {}) =>
       mutate(async () => {
-        const current = walletBalance(transactions, wallet.name);
+        const current = base ?? walletBalance(transactions, wallet.name);
         const diff = actual - current;
         if (Math.abs(diff) < 0.005) return; // уже совпадает
         const tx = {
           id: newId(),
-          date: todayIso(),
-          time: nowTime(),
+          date: date || todayIso(),
+          time: time || nowTime(),
           type: 'adjust',
           amount: diff,
           category: '',

@@ -179,8 +179,9 @@ export const PadTag = ({ children, foreign = false }) => (
 // Другая валюта: две одинаковые строки (out — сумма в первой валюте, in — во
 // второй), между ними курс с замком (useRateLock), ⇄ (направление) и ↺
 // (рыночный, только при ручном курсе). Под виджетом — одна строка о замке.
-// top / bottom — { left, label } строк out / in.
-export function FxBlock({ calc, rf, lock, top, bottom }) {
+// top / bottom — { left, label } строк out / in; reverse — строка in сверху
+// (долг «Получил»: сначала человек, потом кошелёк).
+export function FxBlock({ calc, rf, lock, top, bottom, reverse = false }) {
   const rateNum = parsePositive(rf.amounts.rate);
   const calcField = lockedCalcField(calc.target, lock.locked);
   const failed = Boolean(rf.rateError) && !rateNum;
@@ -189,9 +190,11 @@ export function FxBlock({ calc, rf, lock, top, bottom }) {
   const rateText = rf.rateStatus === 'loading' && !rateNum
     ? 'Загружаю курс…'
     : failed ? 'Курс не загрузился' : `1 ${symOf(rf.rateBase)} = ${rateShown} ${symOf(rf.rateQuote)}`;
+  const outRow = <PadRow calc={calc} field="out" left={top.left} label={top.label} auto={calcField === 'out'} />;
+  const inRow = <PadRow calc={calc} field="in" left={bottom.left} label={bottom.label} auto={calcField === 'in'} />;
   return (
     <div className="fx">
-      <PadRow calc={calc} field="out" left={top.left} label={top.label} auto={calcField === 'out'} />
+      {reverse ? inRow : outRow}
       <div className="fx-mid">
         <span className="fx-mid__line" />
         <button
@@ -219,7 +222,7 @@ export function FxBlock({ calc, rf, lock, top, bottom }) {
         )}
         <span className="fx-mid__line" />
       </div>
-      <PadRow calc={calc} field="in" left={bottom.left} label={bottom.label} auto={calcField === 'in'} />
+      {reverse ? outRow : inRow}
       <p className="fx-hint">{lock.locked ? 'Курс закреплён — суммы считаются друг из друга' : 'Курс считается из двух сумм'}</p>
     </div>
   );

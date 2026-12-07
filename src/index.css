@@ -3220,11 +3220,40 @@ code {
   min-width: 3rem;
   text-align: center;
 }
-.entry-name {
-  background: var(--bg);
-  margin: 0 0 0.2rem;
-}
 /* Переключатель в самой форме (долг, проценты), а не в шапке: не растягивать. */
 .entry__form > .entry-type {
   flex: 0 0 auto;
+}
+/* Строка человека в долге, когда он новый: сразу поле имени, ▾ — выбрать из списка. */
+.entry-wallet--input {
+  gap: 0;
+}
+.entry-wallet__input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.35rem 0.6rem;
+}
+.entry-wallet__input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.entry-wallet__pick {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0.3rem 0.2rem 0.3rem 0.6rem;
+  cursor: pointer;
+}
+/* Активное поле и так с рамкой — фокус кнопки-«экрана» не рисуем. */
+.pad-row__val:focus-visible,
+.entry-display__nums:focus-visible {
+  outline: none;
 }

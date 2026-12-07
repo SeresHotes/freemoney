@@ -1,19 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import BottomSheet from '../components/BottomSheet';
-import { EntryPage, EntryTitle, PadRow, PadTag, PickList, WalletButton } from '../components/EntryKit';
+import {
+  DateSheetBody, EntryPage, EntryTitle, PadRow, PadTag, PickList, WalletButton, WhenButton,
+} from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
+import { todayIso, nowTime } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
-import { walletBalance } from '../utils/finance';
+import { walletBalance, walletBalanceAsOf } from '../utils/finance';
 import { useEntryPad, usePadField } from '../hooks/useEntryPad';
+import { useAdjustFields } from '../hooks/useAdjustFields';
 
-const fmt = (n) => (Number.isFinite(n) ? String(Number(n.toFixed(2))) : '');
 const parse = (s) => Number(String(s).replace(',', '.'));
 
-// Быстрая корректировка с главной. Два связанных поля — «итоговый баланс» и
-// «изменение»: правка одного пересчитывает второе. Валюта берётся от кошелька.
-// Числа — клавиатурой-калькулятором, как в форме расхода.
+// Быстрая корректировка с главной: «±» (изменение) и «итог» — правка одного
+// пересчитывает второе — от баланса кошелька на выбранный момент (по
+// умолчанию — сейчас). Числа — клавиатурой-калькулятором, как в форме расхода.
 export default function NewAdjustment() {
   const navigate = useNavigate();
   const { wallets, transactions, setWalletBalance } = useApp();
@@ -22,53 +25,42 @@ export default function NewAdjustment() {
   const [walletId, setWalletId] = useState(() => activeWallets[0]?.name || '');
   const wallet = wallets.find((w) => w.name === walletId);
   const currency = wallet?.currency || '';
-  const base = wallet ? walletBalance(transactions, wallet.name) : 0;
+  const [date, setDate] = useState(todayIso());
+  const [time, setTime] = useState(nowTime());
+  const base = useMemo(
+    () => (wallet ? walletBalanceAsOf(transactions, wallet.name, `${date} ${time || '99:99'}`, null) : 0),
+    [wallet, transactions, date, time],
+  );
 
-  const [finalStr, setFinalStr] = useState('');
-  const [changeStr, setChangeStr] = useState('');
+  const f = useAdjustFields(base);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
-  // При смене кошелька стартуем от его текущего баланса, изменение — ноль.
-  useEffect(() => {
-    if (!wallet) return;
-    setFinalStr(fmt(base));
-    setChangeStr('0');
-  }, [walletId]);
-
-  const onFinalChange = (v) => {
-    setFinalStr(v);
-    const n = parse(v);
-    setChangeStr(v.trim() === '' || Number.isNaN(n) ? '' : fmt(n - base));
-  };
-  const onChangeChange = (v) => {
-    setChangeStr(v);
-    const n = parse(v);
-    setFinalStr(v.trim() === '' || Number.isNaN(n) ? '' : fmt(base + n));
-  };
-
   const formRef = useRef(null);
   const calc = useEntryPad({
-    final: usePadField(finalStr, onFinalChange),
-    change: usePadField(changeStr, onChangeChange),
-  }, { initial: 'final' });
+    change: usePadField(f.changeStr, f.setChange),
+    final: usePadField(f.finalStr, f.setFinal),
+  }, { initial: 'change' });
   const quick = calc.target === 'final' && wallet
     ? { title: 'Сейчас', value: base, label: formatAmount(base, currency) }
     : null;
   const sheetRef = useRef(null);
-  const [walletSheet, setWalletSheet] = useState(false);
+  const [sheet, setSheet] = useState(null); // 'wallet' | 'date'
+  const closeSheet = () => sheetRef.current?.close();
+
+  const target = parse(f.finalStr);
+  const hasTarget = f.finalStr.trim() !== '' && !Number.isNaN(target);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError(null);
     if (!wallet) { setFormError('Выберите кошелёк'); return; }
-    const target = parse(finalStr);
-    if (finalStr.trim() === '' || Number.isNaN(target)) { setFormError('Введите итоговый баланс'); return; }
+    if (!hasTarget) { setFormError('Введите изменение или итоговый баланс'); return; }
     if (Math.abs(target - base) < 0.005) { setFormError('Баланс не изменился'); return; }
 
     setSaving(true);
     try {
-      await setWalletBalance(wallet, target);
+      await setWalletBalance(wallet, target, { date, time, base });
       navigate(-1);
     } catch {
       setFormError('Не удалось сохранить. Попробуйте снова.');
@@ -90,36 +82,35 @@ export default function NewAdjustment() {
     );
   }
 
-  const target = parse(finalStr);
   return (
     <EntryPage
       header={<EntryTitle>Корректировка</EntryTitle>}
       formRef={formRef}
       onSubmit={handleSubmit}
       pad={calc.padProps({ quick, formRef, disabled: saving })}
-      after={walletSheet && (
-        <BottomSheet ref={sheetRef} title="Кошелёк" onClose={() => setWalletSheet(false)}>
+      after={sheet && (
+        <BottomSheet ref={sheetRef} title={sheet === 'wallet' ? 'Кошелёк' : 'Дата и время'} onClose={() => setSheet(null)}>
           <div className="entry-sheet">
-            <PickList
-              items={activeWallets.map((w) => ({ key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === walletId }))}
-              onPick={(n) => { setWalletId(n); sheetRef.current?.close(); }}
-            />
+            {sheet === 'wallet' && (
+              <PickList
+                items={activeWallets.map((w) => ({ key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === walletId }))}
+                onPick={(n) => { setWalletId(n); f.reset(); closeSheet(); }}
+              />
+            )}
+            {sheet === 'date' && <DateSheetBody date={date} time={time} setDate={setDate} setTime={setTime} close={closeSheet} />}
           </div>
         </BottomSheet>
       )}
     >
       <div className="entry-card">
-        <WalletButton name={walletId} currency={currency} balance={wallet ? base : null} onClick={() => setWalletSheet(true)} />
+        <WalletButton name={walletId} currency={currency} balance={wallet ? base : null} onClick={() => setSheet('wallet')} />
         <div className="fx">
-          <PadRow calc={calc} field="final" left={<PadTag>Итог</PadTag>} label={`Итоговый баланс, ${currency}`} auto={calc.target === 'change'} />
-          <PadRow calc={calc} field="change" left={<PadTag>±</PadTag>} label={`Изменение баланса, ${currency}`} auto={calc.target === 'final'} />
-          {wallet && finalStr.trim() !== '' && !Number.isNaN(target) && (
-            <p className="entry-summary">
-              Было <b>{formatAmount(base, currency)}</b> → станет <b>{formatAmount(target, currency)}</b>
-            </p>
-          )}
+          <PadRow calc={calc} field="change" left={<PadTag>±</PadTag>} label={`Изменение баланса, ${currency}`} auto={f.last === 'final'} />
+          <PadRow calc={calc} field="final" left={<PadTag>Итог</PadTag>} label={`Итоговый баланс, ${currency}`} auto={f.last === 'change'} />
         </div>
       </div>
+
+      <WhenButton wide date={date} time={time} onClick={() => setSheet('date')} />
 
       {formError && <p className="form-error">{formError}</p>}
     </EntryPage>
