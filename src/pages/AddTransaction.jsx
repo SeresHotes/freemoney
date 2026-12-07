@@ -3,7 +3,6 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import { sortByUsage } from '../utils/chipRows';
 import CategoryIcon from '../components/CategoryIcon';
-import AmountInput from '../components/AmountInput';
 import CalcPad from '../components/CalcPad';
 import { useApp } from '../context/AppContext';
 import { newId, todayIso, nowTime, daysAgoIso, shortDay } from '../utils/format';
@@ -12,9 +11,7 @@ import { walletBalance } from '../utils/finance';
 import { isExpression } from '../utils/calc';
 import { padAmount, pressKey } from '../utils/calcPad';
 import { BudgetChoiceList, budgetLeftText, useBudgetChoice } from '../components/BudgetChoice';
-import RateField from '../components/RateField';
 import { useRateFields } from '../hooks/useRateFields';
-import { useEntryMode } from '../hooks/useEntryMode';
 import { initialState, parsePositive, stateFromLegs } from '../utils/transferRate';
 import BottomSheet from '../components/BottomSheet';
 import { templatePrefill, templateFromForm } from '../utils/templates';
@@ -42,6 +39,15 @@ function whenLabel(date, time) {
 
 // Сумма для показа на клавиатуре-калькуляторе: «1250.5» → «1250,5», знак — «−».
 const rateFmt = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 4 });
+// Знак валюты для подписи курса: «1 € = 92 ₽».
+function symOf(cur) {
+  try {
+    return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur })
+      .formatToParts(0).find((p) => p.type === 'currency')?.value || cur;
+  } catch {
+    return cur;
+  }
+}
 const toPad = (text) => String(text ?? '').replace('.', ',').replace(/^[-–—]/, '−');
 // Поле, которое набирается клавиатурой-калькулятором: строка («1200+350», «−240»)
 // и её значение для формы (padAmount). Если значение поменяла сама форма
@@ -217,7 +223,7 @@ export default function AddTransaction() {
       return stateFromLegs(editingTx.origCurrency ? editingTx.origAmount : inWallet, inWallet);
     },
   });
-  const { amounts, edit, calcClass, calcHint, focusProps } = rf;
+  const { amounts, edit, calcClass, focusProps } = rf;
   const amount = amounts.out;
   const setMagnitude = edit('out');
   const setAmount = (text) => {
@@ -272,17 +278,12 @@ export default function AddTransaction() {
   const toggleTag = (tag) =>
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
 
-  const mode = useEntryMode();
-  const calcMode = mode === 'calc';
   const formRef = useRef(null);
 
   // Шторки выбора: 'wallet' | 'category' | 'date' | 'tags' | 'budget'.
   const sheetRef = useRef(null);
   const [sheet, setSheet] = useState(null);
   const closeSheet = () => sheetRef.current?.close();
-
-  // Другая валюта: курс и сумма в валюте кошелька свёрнуты в строку, «изменить» — поля.
-  const [rateOpen, setRateOpen] = useState(false);
 
   const budgetChoice = useBudgetChoice({ value: budget, category, tags, date });
 
@@ -295,7 +296,7 @@ export default function AddTransaction() {
     in: usePadField(amounts.in, edit('in')),
   };
   const [padTarget, setPadTarget] = useState('out');
-  const target = crossCurrency && rateOpen ? padTarget : 'out';
+  const target = crossCurrency ? padTarget : 'out';
   const pad = pads[target];
   const pickPad = (field) => {
     setPadTarget(field);
@@ -311,29 +312,8 @@ export default function AddTransaction() {
     if (pad.isExpr) pad.set(pressKey(pad.expr, '='));
     else formRef.current?.requestSubmit();
   };
-  const toggleRate = () => {
-    if (rateOpen) { setPadTarget('out'); focusProps('out').onBlur(); }
-    setRateOpen(!rateOpen);
-  };
-  // Поле-«экран» для клавиатуры (курс, сумма кошелька): нажатие делает его активным.
-  const padField = (field, className, label) => {
-    const p = pads[field];
-    return (
-      <button
-        type="button"
-        className={`${className} entry-pad-field${calcClass(field)}${target === field ? ' entry-pad-field--on' : ''}`}
-        onClick={() => pickPad(field)}
-        aria-label={label}
-        aria-pressed={target === field}
-      >
-        {groupDigits(p.expr) || '0'}
-        {p.isExpr && <span className="entry-pad-field__res"> = {padAmount(p.expr) ? groupDigits(toPad(padAmount(p.expr))) : '…'}</span>}
-      </button>
-    );
-  };
-
-  // В режиме калькулятора своя клавиатура прижата к низу экрана (над нижним
-  // меню). Пока набирают текст (заметка, курс) — она спрятана.
+  // Клавиатура прижата к низу экрана (над нижним меню). Пока набирают текст
+  // (заметку) — она спрятана.
   const [typing, setTyping] = useState(false);
   const isTextField = (el) => el?.matches?.('input:not([type=date]):not([type=time]), textarea');
 
@@ -385,7 +365,7 @@ export default function AddTransaction() {
     if (crossCurrency) {
       finalAmount = parsePositive(amounts.in);
       if (!finalAmount) {
-        setRateOpen(true);
+        setPadTarget('in');
         setFormError(rf.rateStatus === 'loading'
           ? 'Курс ещё загружается — подождите секунду'
           : `Укажите сумму в валюте кошелька (${walletCurrency})`);
@@ -478,39 +458,53 @@ export default function AddTransaction() {
     </button>
   );
 
-  // Другая валюта: «= 40 424 ₽ · курс 89,83» (в валюте кошелька), поля — по «изменить».
+  // Другая валюта: две одинаковые строки — сумма в валюте ввода и в валюте
+  // кошелька, между ними курс (⇄ — в другую сторону, ↺ — вернуть рыночный).
+  // Нажатие на строку или курс — его набирает клавиатура. То, что посчитается
+  // само (calcClass), — серое, со знаком «=».
   const rateNum = parsePositive(amounts.rate);
-  const rateBlock = crossCurrency && (
-    <>
-      {/* Раскрыто — сумма и курс видны в самих полях, строку не дублируем. */}
-      <div className={`entry-rate${rateOpen ? ' entry-rate--open' : ''}`}>
-        {!rateOpen && (
-          <span className={rf.rateError ? 'rate-field__note--error' : undefined}>
-            {rf.rateStatus === 'loading' && !inWallet
-              ? 'Загружаю курс…'
-              : rf.rateError && !inWallet
-                ? rf.rateError
-                : <>= {inWallet ? formatAmount(inWallet, walletCurrency) : '…'}{rateNum && ` · курс ${rateFmt.format(rateNum)}`}</>}
-          </span>
-        )}
-        <button type="button" className="link-btn-inline" onClick={toggleRate}>
-          {rateOpen ? 'свернуть' : 'изменить'}
+  const calcField = ['out', 'rate', 'in'].find((f) => calcClass(f));
+  const shown = (f) => {
+    const p = pads[f];
+    if (p.isExpr) return groupDigits(toPad(padAmount(p.expr))) || '…';
+    if (f === 'rate' && target !== 'rate' && rateNum) return rateFmt.format(rateNum);
+    return groupDigits(p.expr) || '0';
+  };
+  const fxRow = (f, left, label) => (
+    <div className={`fx-row${target === f ? ' fx-row--on' : ''}${calcField === f ? ' fx-row--auto' : ''}`}>
+      {left}
+      <button type="button" className="fx-row__val" onClick={() => pickPad(f)} aria-label={label} aria-pressed={target === f}>
+        {pads[f].isExpr && <span className="fx-row__expr">{groupDigits(pads[f].expr)}</span>}
+        <span>{calcField === f && target !== f && <span className="fx-eq">=</span>}{shown(f)}</span>
+      </button>
+    </div>
+  );
+  const rateFailed = Boolean(rf.rateError) && !rateNum;
+  const rateText = rf.rateStatus === 'loading' && !rateNum
+    ? 'Загружаю курс…'
+    : rateFailed ? 'Курс не загрузился' : `1 ${symOf(rf.rateBase)} = ${shown('rate')} ${symOf(rf.rateQuote)}`;
+  const currencyBox = crossCurrency && (
+    <div className="fx">
+      {fxRow('out', currencySelect('fx-cur fx-cur--entry'), `Сумма, ${entryCurrency}`)}
+      <div className="fx-mid">
+        <span className="fx-mid__line" />
+        <button
+          type="button"
+          className={`fx-rate${target === 'rate' ? ' fx-rate--on' : ''}${calcField === 'rate' ? ' fx-rate--auto' : ''}${rateFailed ? ' fx-rate--error' : ''}`}
+          onClick={() => pickPad('rate')}
+          aria-label={`Курс: ${rf.rateQuote} за 1 ${rf.rateBase}`}
+          aria-pressed={target === 'rate'}
+        >
+          {rateText}
         </button>
+        <button type="button" className="fx-btn" onClick={rf.flip} aria-label="Перевернуть курс" title="Перевернуть курс">⇄</button>
+        {rf.amounts.mode === 'manual' && (
+          <button type="button" className="fx-btn fx-btn--accent" onClick={rf.restoreRate} disabled={rf.rateStatus === 'loading'} aria-label="Вернуть рыночный курс" title="Вернуть рыночный курс">↺</button>
+        )}
+        <span className="fx-mid__line" />
       </div>
-      {rateOpen && (
-        <div className="entry-rate__fields">
-          <RateField rf={rf} input={calcMode ? padField('rate', 'field__input rate-row__input', `Курс: ${rf.rateQuote} за 1 ${rf.rateBase}`) : null} />
-          <div className="field">
-            <span className="field__label">
-              {moneyIn ? 'Зачислить на кошелёк' : 'Списать с кошелька'}, {walletCurrency}{calcHint('in')}
-            </span>
-            {calcMode
-              ? padField('in', 'field__input field__input--amount', `Сумма в валюте кошелька, ${walletCurrency}`)
-              : <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={balanceInWallet} />}
-          </div>
-        </div>
-      )}
-    </>
+      {fxRow('in', <span className="fx-cur">{walletCurrency}</span>, `Сумма в валюте кошелька, ${walletCurrency}`)}
+    </div>
   );
 
   const noteInput = (
@@ -540,14 +534,12 @@ export default function AddTransaction() {
   const sheetTitle = { wallet: 'Кошелёк', category: 'Категория', date: 'Дата и время', tags: 'Теги', budget: 'Конверт' }[sheet];
 
   return (
-    <div className={`page entry${calcMode ? ' page--fill entry--calc' : ''}`}>
+    <div className="page page--fill entry">
       <header className="page__header page__header--with-back entry-head">
         <BackButton />
         {typeSwitch}
-        {calcMode && (
-          <button type="button" className="entry-icon-btn" onClick={openTplSheet} disabled={saving} aria-label="Сохранить как шаблон" title="Сохранить как шаблон">☆</button>
-        )}
-        {calcMode && editing && (
+        <button type="button" className="entry-icon-btn" onClick={openTplSheet} disabled={saving} aria-label="Сохранить как шаблон" title="Сохранить как шаблон">☆</button>
+        {editing && (
           <button type="button" className="entry-icon-btn entry-icon-btn--danger" onClick={handleDelete} disabled={saving} aria-label="Удалить операцию" title="Удалить операцию"><CategoryIcon icon="🗑" color="#f87171" /></button>
         )}
       </header>
@@ -561,33 +553,15 @@ export default function AddTransaction() {
       >
         <div className="entry-card">
           {walletRow}
-          {calcMode ? (
+          {currencyBox || (
             <div className="entry-display">
-              <button
-                type="button"
-                className={`entry-display__nums${crossCurrency && rateOpen && target === 'out' ? ' entry-display__nums--on' : ''}`}
-                onClick={() => pickPad('out')}
-                aria-label="Сумма"
-                aria-live="polite"
-              >
+              <button type="button" className="entry-display__nums" onClick={() => pickPad('out')} aria-label="Сумма" aria-live="polite">
                 <span className={`entry-display__expr${pads.out.isExpr ? ' entry-display__expr--small' : ''}${pads.out.expr ? '' : ' entry-display__expr--empty'}`}>{groupDigits(pads.out.expr) || '0'}</span>
                 {pads.out.isExpr && <span className="entry-display__res">= {padAmount(pads.out.expr) ? groupDigits(toPad(padAmount(pads.out.expr))) : '…'}</span>}
               </button>
               {currencySelect('entry-display__cur')}
             </div>
-          ) : (
-            <AmountInput
-              className={`field__input field__input--amount${calcClass('out')}`}
-              value={neg + amount}
-              onChange={setAmount}
-              {...focusProps('out')}
-              autoFocus={!editing}
-              aria-label="Сумма"
-              quickAmounts={balanceInEntry}
-              trailing={currencySelect('field__input field__input--select amount-row__cur')}
-            />
           )}
-          {rateBlock}
         </div>
 
         {noteInput}
@@ -596,70 +570,29 @@ export default function AddTransaction() {
           <p className="muted">Нет активных категорий этого типа. <button type="button" className="link-btn-inline" onClick={() => navigate('/categories')}>Добавить</button></p>
         ) : categoryField}
 
-        {calcMode ? (
-          <>
-            {showBudget && (
-              <button type="button" className="entry-budget" onClick={() => setSheet('budget')}>
-                <RowIcon icon="✉" />
-                <span>{budgetLabel}</span>
-                {budgetNote && <span className={budgetOver ? 'budget-row__left--over' : 'muted'}>· {budgetNote}</span>}
-                <span className="entry-chev">›</span>
-              </button>
-            )}
-            <div className="entry-fields">
-              <button type="button" className="entry-field entry-field--sm" onClick={() => setSheet('date')}>
-                <RowIcon icon="📅" />{whenLabel(date, time)}<span className="entry-caret">▾</span>
-              </button>
-              <button type="button" className={`entry-field entry-field--sm${tagsText ? '' : ' entry-field--empty'}`} onClick={() => setSheet('tags')}>
-                <span className="entry-hash">#</span>{tagsText || 'теги'}<span className="entry-caret">▾</span>
-              </button>
-            </div>
-          </>
-        ) : (
-          <div className="entry-rows">
-            <button type="button" className="entry-row" onClick={() => setSheet('date')}>
-              <RowIcon icon="📅" /><span className="entry-row__label">Дата</span>
-              <span className="entry-row__value">{whenLabel(date, time)}</span><span className="entry-chev">›</span>
-            </button>
-            <button type="button" className="entry-row" onClick={() => setSheet('tags')}>
-              <span className="entry-hash">#</span><span className="entry-row__label">Теги</span>
-              <span className={`entry-row__value${tagsText ? '' : ' entry-row__value--empty'}`}>{tagsText || 'нет'}</span><span className="entry-chev">›</span>
-            </button>
-            {showBudget && (
-              <button type="button" className="entry-row" onClick={() => setSheet('budget')}>
-                <RowIcon icon="✉" /><span className="entry-row__label">Конверт</span>
-                <span className="entry-row__value">
-                  {budgetLabel}
-                  {budgetNote && <span className={budgetOver ? 'budget-row__left--over' : 'muted'}> · {budgetNote}</span>}
-                </span>
-                <span className="entry-chev">›</span>
-              </button>
-            )}
-          </div>
+        {showBudget && (
+          <button type="button" className="entry-budget" onClick={() => setSheet('budget')}>
+            <RowIcon icon="✉" />
+            <span>{budgetLabel}</span>
+            {budgetNote && <span className={budgetOver ? 'budget-row__left--over' : 'muted'}>· {budgetNote}</span>}
+            <span className="entry-chev">›</span>
+          </button>
         )}
+        <div className="entry-fields">
+          <button type="button" className="entry-field entry-field--sm" onClick={() => setSheet('date')}>
+            <RowIcon icon="📅" />{whenLabel(date, time)}<span className="entry-caret">▾</span>
+          </button>
+          <button type="button" className={`entry-field entry-field--sm${tagsText ? '' : ' entry-field--empty'}`} onClick={() => setSheet('tags')}>
+            <span className="entry-hash">#</span>{tagsText || 'теги'}<span className="entry-caret">▾</span>
+          </button>
+        </div>
 
         {formError && <p className="form-error">{formError}</p>}
 
-        {calcMode ? (
-          !typing && (
-            <div className="entry-dock">
-              <CalcPad onKey={padKey} isExpr={pad.isExpr} onGo={padGo} quick={padQuick} disabled={saving} />
-            </div>
-          )
-        ) : (
-          <>
-            <div className="entry-save">
-              <button type="submit" className="btn btn--block btn--primary" disabled={saving}>
-                {saving ? 'Сохраняю…' : 'Сохранить'}
-              </button>
-              <button type="button" className="btn entry-star" onClick={openTplSheet} disabled={saving} aria-label="Сохранить как шаблон" title="Сохранить как шаблон">☆</button>
-            </div>
-            {editing && (
-              <button type="button" className="btn btn--block btn--danger" onClick={handleDelete} disabled={saving}>
-                Удалить операцию
-              </button>
-            )}
-          </>
+        {!typing && (
+          <div className="entry-dock">
+            <CalcPad onKey={padKey} isExpr={pad.isExpr} onGo={padGo} quick={padQuick} disabled={saving} />
+          </div>
         )}
       </form>
 

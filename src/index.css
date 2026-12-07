@@ -210,7 +210,6 @@ h2 {
 }
 .type-switch__btn--active {
   background: var(--surface-2);
-  color: var(--text);
 }
 .type-switch__btn--expense.type-switch__btn--active {
   color: var(--expense);
@@ -2750,10 +2749,9 @@ code {
 }
 
 /* ── Форма расхода/дохода (AddTransaction) ────────────────────────────────
-   Два режима ввода суммы (настройка «Ввод суммы», hooks/useEntryMode.js):
-   обычный — поле суммы и системная клавиатура; «Калькулятор» — своя
-   клавиатура (CalcPad), прижатая к низу экрана. Кошелёк — в карточке суммы,
-   категория — полем со шторкой, дата/теги/конверт — строками со шторками. */
+   Сумма набирается своей клавиатурой-калькулятором (CalcPad), прижатой к низу
+   экрана. Кошелёк — в карточке суммы, категория — полем со шторкой, дата,
+   теги и конверт — тоже шторками. Другая валюта — виджет .fx. */
 .entry-head {
   gap: 0.6rem;
 }
@@ -2833,27 +2831,6 @@ code {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.entry-rate {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  padding: 0 0.4rem;
-}
-.entry-rate .link-btn-inline {
-  flex: 0 0 auto;
-}
-.entry-rate--open {
-  justify-content: flex-end;
-}
-.entry-rate__fields {
-  display: flex;
-  flex-direction: column;
-  gap: 0.8rem;
-  padding: 0.4rem 0.4rem 0.2rem;
-}
 .entry-note {
   font-size: 1.05rem;
 }
@@ -2901,47 +2878,6 @@ code {
   font-weight: 700;
   margin-right: 0.45rem;
 }
-.entry-rows {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.entry-row {
-  display: flex;
-  align-items: center;
-  background: none;
-  border: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 0.95rem;
-  padding: 0.75rem 0.9rem;
-  text-align: left;
-  cursor: pointer;
-}
-.entry-row + .entry-row {
-  border-top: 1px solid var(--border);
-}
-.entry-row__label {
-  color: var(--muted);
-  flex: 0 0 auto;
-}
-.entry-row__value {
-  margin-left: auto;
-  padding-left: 0.75rem;
-  text-align: right;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.entry-row__value--empty {
-  color: var(--muted);
-}
-.entry-row .entry-chev {
-  margin-left: 0;
-}
 .entry-budget {
   display: flex;
   align-items: center;
@@ -2958,18 +2894,6 @@ code {
 }
 .entry-budget .entry-ic {
   margin-right: 0.1rem;
-}
-.entry-save {
-  display: flex;
-  gap: 0.5rem;
-}
-.entry-star {
-  flex: 0 0 auto;
-  width: 3.4rem;
-  padding: 0;
-  font-size: 1.3rem;
-  color: var(--muted);
-  background: var(--surface);
 }
 /* Шторки выбора: содержимое прокручивается, если не влезает. */
 .entry-sheet {
@@ -3009,11 +2933,11 @@ code {
   gap: 0.75rem;
 }
 
-/* Режим «Калькулятор»: страница во всю высоту, клавиатура — внизу, над нижним меню. */
-.entry--calc {
+/* Страница во всю высоту, клавиатура — внизу, над нижним меню. */
+.entry {
   padding-bottom: 0;
 }
-.entry--calc .entry__form {
+.entry .entry__form {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
@@ -3039,23 +2963,6 @@ code {
   color: var(--text);
   font: inherit;
   cursor: pointer;
-}
-/* Активное поле клавиатуры-калькулятора (сумма / курс / сумма кошелька). */
-.entry-display__nums--on,
-.entry-pad-field--on {
-  border-color: var(--accent);
-}
-.entry-pad-field {
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-}
-.entry-pad-field__res {
-  color: var(--muted);
-  font-weight: 500;
-  font-size: 0.8em;
 }
 .entry-display__expr {
   font-size: 2.4rem;
@@ -3174,7 +3081,124 @@ code {
   background: var(--accent);
   color: #071b33;
 }
-.settings-note {
-  margin: 0.5rem 0 0;
+
+/* Другая валюта: две одинаковые строки (сумма в валюте ввода и в валюте
+   кошелька), между ними курс. Активная строка — с рамкой, посчитанная — серая. */
+.fx {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.fx-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.45rem;
+  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+.fx-row--on {
+  border-color: var(--accent);
+}
+.fx-row__val {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  background: none;
+  border: none;
+  padding: 0.1rem 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.fx-row--auto:not(.fx-row--on) .fx-row__val {
+  color: var(--muted);
+  font-weight: 600;
+}
+.fx-row__expr {
+  color: var(--muted);
   font-size: 0.85rem;
+  font-weight: 500;
+}
+.fx-eq {
+  color: var(--muted);
+  font-weight: 500;
+  margin-right: 0.35rem;
+}
+.fx-cur {
+  flex: 0 0 auto;
+  min-width: 3.6rem;
+  appearance: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 0.4rem 0.55rem;
+}
+.fx-cur--entry {
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fbbf24;
+}
+.fx-mid {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.3rem;
+}
+.fx-mid__line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.fx-rate {
+  flex: 0 1 auto;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.3rem 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.fx-rate--on {
+  border-color: var(--accent);
+}
+.fx-rate--auto:not(.fx-rate--on) {
+  color: var(--muted);
+}
+.fx-rate--error {
+  color: var(--expense);
+}
+.fx-btn {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.fx-btn--accent {
+  color: var(--accent);
 }

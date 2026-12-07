@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { ENTRY_MODES, setEntryMode, useEntryMode } from '../hooks/useEntryMode';
 import CategoryIcon from '../components/CategoryIcon';
 import { ICON_STYLES } from '../utils/emojiArt';
 import { moreSections } from '../utils/navTabs';
@@ -437,33 +436,6 @@ function IconStyleSection() {
   );
 }
 
-// Ввод суммы в форме расхода/дохода — настройка этого устройства.
-function EntryModeSection() {
-  const mode = useEntryMode();
-  return (
-    <section>
-      <h2 className="section-title">Ввод суммы</h2>
-      <div className="type-switch" role="radiogroup" aria-label="Ввод суммы">
-        {Object.entries(ENTRY_MODES).map(([id, label]) => (
-          <button
-            type="button"
-            key={id}
-            role="radio"
-            aria-checked={mode === id}
-            className={`type-switch__btn${mode === id ? ' type-switch__btn--active' : ''}`}
-            onClick={() => setEntryMode(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <p className="muted settings-note">
-        {mode === 'calc' ? 'Своя клавиатура с + − × ÷ внизу экрана.' : 'Системная клавиатура телефона.'} Только на этом устройстве.
-      </p>
-    </section>
-  );
-}
-
 export default function Settings() {
   const {
     transactions, categories, wallets, baseCurrency, navTabs, budgetAlert,
@@ -566,8 +538,6 @@ export default function Settings() {
       </section>
 
       <BudgetShift />
-
-      <EntryModeSection />
 
       <IconStyleSection />
 
