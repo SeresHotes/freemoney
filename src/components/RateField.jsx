@@ -3,7 +3,8 @@
 // поля сумм формы рисуют сами (AmountInput), этот блок — только курс.
 // Под курсом — откуда он: «курс на ДД.ММ» (рыночный, следует за датой) или
 // «вручную» (смена даты не трогает).
-export default function RateField({ rf }) {
+// input — своё поле курса вместо <input> (режим «Калькулятор»: поле-экран для CalcPad).
+export default function RateField({ rf, input = null }) {
   const {
     amounts, edit, flip, restoreRate, rateStatus, rateSource, rateError, calcClass, calcHint, focusProps, rateBase, rateQuote,
   } = rf;
@@ -17,7 +18,7 @@ export default function RateField({ rf }) {
       </div>
       <div className="rate-row">
         <span className="rate-row__side">1 {rateBase} =</span>
-        <input className={`field__input rate-row__input${calcClass('rate')}`} type="text" inputMode="decimal" placeholder="0" value={amounts.rate} onChange={(e) => edit('rate')(e.target.value)} {...focusProps('rate')} aria-label={`Курс: ${rateQuote} за 1 ${rateBase}`} />
+        {input || <input className={`field__input rate-row__input${calcClass('rate')}`} type="text" inputMode="decimal" placeholder="0" value={amounts.rate} onChange={(e) => edit('rate')(e.target.value)} {...focusProps('rate')} aria-label={`Курс: ${rateQuote} за 1 ${rateBase}`} />}
         <span className="rate-row__side">{rateQuote}</span>
         <button type="button" className="rate-row__flip" onClick={flip} title="Перевернуть направление курса" aria-label="Перевернуть направление курса">⇄</button>
       </div>

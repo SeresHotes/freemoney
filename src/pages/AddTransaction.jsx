@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import { sortByUsage } from '../utils/chipRows';
@@ -43,6 +43,20 @@ function whenLabel(date, time) {
 // Сумма для показа на клавиатуре-калькуляторе: «1250.5» → «1250,5», знак — «−».
 const rateFmt = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 4 });
 const toPad = (text) => String(text ?? '').replace('.', ',').replace(/^[-–—]/, '−');
+// Поле, которое набирается клавиатурой-калькулятором: строка («1200+350», «−240»)
+// и её значение для формы (padAmount). Если значение поменяла сама форма
+// (пересчёт по курсу), показывается уже оно — в том же рендере, без отставания.
+function usePadField(value, onChange) {
+  const [typed, setTyped] = useState(() => ({ expr: toPad(value), source: value }));
+  const expr = value === typed.source ? typed.expr : toPad(value);
+  const set = (next) => {
+    const out = padAmount(next);
+    setTyped({ expr: next, source: out });
+    onChange(out);
+  };
+  return { expr, set, isExpr: isExpression(expr) };
+}
+
 // Разряды на экране калькулятора: «143900+1200» → «143 900+1 200».
 const groupDigits = (text) => text.replace(/(^|[^0-9,])(\d{4,})/g, (_, pre, d) => pre + d.replace(/\B(?=(\d{3})+$)/g, '\u2009'));
 
@@ -272,32 +286,50 @@ export default function AddTransaction() {
 
   const budgetChoice = useBudgetChoice({ value: budget, category, tags, date });
 
-  // Клавиатура-калькулятор: набранная строка («1200+350», «−240»). В форму уходит
-  // её значение (padAmount); если сумму поменяла сама форма (пересчёт по курсу) —
-  // строка заменяется новой суммой.
-  const external = neg + amount;
-  const [padExpr, setPadExpr] = useState(() => toPad(external));
-  const padEmitted = useRef(external);
-  useEffect(() => {
-    if (external !== padEmitted.current) {
-      padEmitted.current = external;
-      setPadExpr(toPad(external));
-    }
-  }, [external]);
-  const padSet = (next) => {
-    setPadExpr(next);
-    const out = padAmount(next);
-    padEmitted.current = out;
-    setAmount(out);
+  // Клавиатура-калькулятор набирает одно из полей: сумму (out), а при другой
+  // валюте — ещё курс (rate) и сумму в валюте кошелька (in). Активное поле
+  // выбирается нажатием на него и подсвечено.
+  const pads = {
+    out: usePadField(neg + amount, setAmount),
+    rate: usePadField(amounts.rate, edit('rate')),
+    in: usePadField(amounts.in, edit('in')),
   };
-  const padIsExpr = isExpression(padExpr);
-  const padQuick = balanceInEntry[0]
-    ? { value: balanceInEntry[0].value, label: `${balanceInEntry[0].approx ? '≈ ' : ''}${formatAmount(Math.round(balanceInEntry[0].value), entryCurrency)}` }
-    : null;
-  const padKey = (k) => padSet(k === 'value' ? pressKey(padExpr, 'value', padQuick?.value) : pressKey(padExpr, k));
+  const [padTarget, setPadTarget] = useState('out');
+  const target = crossCurrency && rateOpen ? padTarget : 'out';
+  const pad = pads[target];
+  const pickPad = (field) => {
+    setPadTarget(field);
+    focusProps(field).onFocus(); // подсветка «пересчитается» — как у поля в фокусе
+  };
+  const quickOf = (chip) => (chip
+    ? { value: chip.value, label: `${chip.approx ? '≈ ' : ''}${formatAmount(Math.round(chip.value), chip.currency)}` }
+    : null);
+  // «Весь баланс»: для суммы — в валюте ввода, для суммы кошелька — в его валюте.
+  const padQuick = target === 'out' ? quickOf(balanceInEntry[0]) : target === 'in' ? quickOf(balanceInWallet[0]) : null;
+  const padKey = (k) => pad.set(k === 'value' ? pressKey(pad.expr, 'value', padQuick?.value) : pressKey(pad.expr, k));
   const padGo = () => {
-    if (padIsExpr) padSet(pressKey(padExpr, '='));
+    if (pad.isExpr) pad.set(pressKey(pad.expr, '='));
     else formRef.current?.requestSubmit();
+  };
+  const toggleRate = () => {
+    if (rateOpen) { setPadTarget('out'); focusProps('out').onBlur(); }
+    setRateOpen(!rateOpen);
+  };
+  // Поле-«экран» для клавиатуры (курс, сумма кошелька): нажатие делает его активным.
+  const padField = (field, className, label) => {
+    const p = pads[field];
+    return (
+      <button
+        type="button"
+        className={`${className} entry-pad-field${calcClass(field)}${target === field ? ' entry-pad-field--on' : ''}`}
+        onClick={() => pickPad(field)}
+        aria-label={label}
+        aria-pressed={target === field}
+      >
+        {groupDigits(p.expr) || '0'}
+        {p.isExpr && <span className="entry-pad-field__res"> = {padAmount(p.expr) ? groupDigits(toPad(padAmount(p.expr))) : '…'}</span>}
+      </button>
+    );
   };
 
   // В режиме калькулятора своя клавиатура прижата к низу экрана (над нижним
@@ -458,19 +490,21 @@ export default function AddTransaction() {
               ? rf.rateError
               : <>= {inWallet ? formatAmount(inWallet, walletCurrency) : '…'}{rateNum && ` · курс ${rateFmt.format(rateNum)}`}</>}
         </span>
-        <button type="button" className="link-btn-inline" onClick={() => setRateOpen((v) => !v)}>
+        <button type="button" className="link-btn-inline" onClick={toggleRate}>
           {rateOpen ? 'свернуть' : 'изменить'}
         </button>
       </div>
       {rateOpen && (
         <div className="entry-rate__fields">
-          <RateField rf={rf} />
-          <label className="field">
+          <RateField rf={rf} input={calcMode ? padField('rate', 'field__input rate-row__input', `Курс: ${rf.rateQuote} за 1 ${rf.rateBase}`) : null} />
+          <div className="field">
             <span className="field__label">
               {moneyIn ? 'Зачислить на кошелёк' : 'Списать с кошелька'}, {walletCurrency}{calcHint('in')}
             </span>
-            <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={balanceInWallet} />
-          </label>
+            {calcMode
+              ? padField('in', 'field__input field__input--amount', `Сумма в валюте кошелька, ${walletCurrency}`)
+              : <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={balanceInWallet} />}
+          </div>
         </div>
       )}
     </>
@@ -526,10 +560,16 @@ export default function AddTransaction() {
           {walletRow}
           {calcMode ? (
             <div className="entry-display">
-              <div className="entry-display__nums" aria-live="polite">
-                <span className={`entry-display__expr${padIsExpr ? ' entry-display__expr--small' : ''}${padExpr ? '' : ' entry-display__expr--empty'}`}>{groupDigits(padExpr) || '0'}</span>
-                {padIsExpr && <span className="entry-display__res">= {padAmount(padExpr) ? groupDigits(toPad(padAmount(padExpr))) : '…'}</span>}
-              </div>
+              <button
+                type="button"
+                className={`entry-display__nums${crossCurrency && rateOpen && target === 'out' ? ' entry-display__nums--on' : ''}`}
+                onClick={() => pickPad('out')}
+                aria-label="Сумма"
+                aria-live="polite"
+              >
+                <span className={`entry-display__expr${pads.out.isExpr ? ' entry-display__expr--small' : ''}${pads.out.expr ? '' : ' entry-display__expr--empty'}`}>{groupDigits(pads.out.expr) || '0'}</span>
+                {pads.out.isExpr && <span className="entry-display__res">= {padAmount(pads.out.expr) ? groupDigits(toPad(padAmount(pads.out.expr))) : '…'}</span>}
+              </button>
               {currencySelect('entry-display__cur')}
             </div>
           ) : (
@@ -600,7 +640,7 @@ export default function AddTransaction() {
         {calcMode ? (
           !typing && (
             <div className="entry-dock">
-              <CalcPad onKey={padKey} isExpr={padIsExpr} onGo={padGo} quick={padQuick} disabled={saving} />
+              <CalcPad onKey={padKey} isExpr={pad.isExpr} onGo={padGo} quick={padQuick} disabled={saving} />
             </div>
           )
         ) : (

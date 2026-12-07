@@ -3029,6 +3029,30 @@ code {
   flex-direction: column;
   align-items: flex-end;
   overflow: hidden;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 0.1rem 0.4rem;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+/* Активное поле клавиатуры-калькулятора (сумма / курс / сумма кошелька). */
+.entry-display__nums--on,
+.entry-pad-field--on {
+  border-color: var(--accent);
+}
+.entry-pad-field {
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.entry-pad-field__res {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.8em;
 }
 .entry-display__expr {
   font-size: 2.4rem;
