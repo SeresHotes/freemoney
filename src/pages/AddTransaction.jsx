@@ -300,14 +300,9 @@ export default function AddTransaction() {
     else formRef.current?.requestSubmit();
   };
 
-  // В режиме калькулятора своя клавиатура прижата к низу экрана: нижнее меню на
-  // это время прячем. Пока набирают текст (заметка, курс) — прячем и её.
+  // В режиме калькулятора своя клавиатура прижата к низу экрана (над нижним
+  // меню). Пока набирают текст (заметка, курс) — она спрятана.
   const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    if (!calcMode) return undefined;
-    document.documentElement.classList.add('calc-entry');
-    return () => document.documentElement.classList.remove('calc-entry');
-  }, [calcMode]);
   const isTextField = (el) => el?.matches?.('input:not([type=date]):not([type=time]), textarea');
 
   // Корректировку и проценты правим отдельными формами; перевод — только удаляем.
