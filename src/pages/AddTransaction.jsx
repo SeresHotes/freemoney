@@ -12,7 +12,7 @@ import { isExpression } from '../utils/calc';
 import { padAmount, pressKey } from '../utils/calcPad';
 import { BudgetChoiceList, budgetLeftText, useBudgetChoice } from '../components/BudgetChoice';
 import { useRateFields } from '../hooks/useRateFields';
-import { initialState, parsePositive, stateFromLegs } from '../utils/transferRate';
+import { initialState, lockedCalcField, lockedOrder, parsePositive, stateFromLegs } from '../utils/transferRate';
 import BottomSheet from '../components/BottomSheet';
 import { templatePrefill, templateFromForm } from '../utils/templates';
 import { useBalanceChip } from '../hooks/useBalanceChip';
@@ -223,7 +223,15 @@ export default function AddTransaction() {
       return stateFromLegs(editingTx.origCurrency ? editingTx.origAmount : inWallet, inWallet);
     },
   });
-  const { amounts, edit, calcClass, focusProps } = rf;
+  const { amounts } = rf;
+  // Замок курса: закреплён (по умолчанию) — суммы считаются друг из друга,
+  // открыт — курс считается из двух сумм. Перед каждой правкой ставим очередь
+  // пересчёта (lockedOrder), чтобы пересчиталось именно то, что обещает замок.
+  const [rateLocked, setRateLocked] = useState(true);
+  const edit = (field) => (value) => {
+    rf.setAmounts((st) => ({ ...st, order: lockedOrder(field, rateLocked) }));
+    rf.edit(field)(value);
+  };
   const amount = amounts.out;
   const setMagnitude = edit('out');
   const setAmount = (text) => {
@@ -298,9 +306,17 @@ export default function AddTransaction() {
   const [padTarget, setPadTarget] = useState('out');
   const target = crossCurrency ? padTarget : 'out';
   const pad = pads[target];
+  // Набирают курс — значит, он известен: замок закрывается.
   const pickPad = (field) => {
     setPadTarget(field);
-    focusProps(field).onFocus(); // подсветка «пересчитается» — как у поля в фокусе
+    if (field === 'rate') setRateLocked(true);
+  };
+  const toggleLock = () => setRateLocked((v) => !v);
+  // Рыночный курс — тоже закреплённый; пересчитается сумма, которую не набирают.
+  const restoreRate = () => {
+    setRateLocked(true);
+    rf.setAmounts((st) => ({ ...st, order: lockedOrder(target === 'rate' ? 'out' : target, true) }));
+    rf.restoreRate();
   };
   const quickOf = (chip) => (chip
     ? { value: chip.value, label: `${chip.approx ? '≈ ' : ''}${formatAmount(Math.round(chip.value), chip.currency)}` }
@@ -459,11 +475,11 @@ export default function AddTransaction() {
   );
 
   // Другая валюта: две одинаковые строки — сумма в валюте ввода и в валюте
-  // кошелька, между ними курс (⇄ — в другую сторону, ↺ — вернуть рыночный).
-  // Нажатие на строку или курс — его набирает клавиатура. То, что посчитается
-  // само (calcClass), — серое, со знаком «=».
+  // кошелька, между ними курс (⇄ — в другую сторону, ↺ — вернуть рыночный,
+  // замок — закреплён ли курс). Нажатие на строку или курс — его набирает
+  // клавиатура. То, что посчитается само, — серое, со знаком «=».
   const rateNum = parsePositive(amounts.rate);
-  const calcField = ['out', 'rate', 'in'].find((f) => calcClass(f));
+  const calcField = lockedCalcField(target, rateLocked);
   const shown = (f) => {
     const p = pads[f];
     if (p.isExpr) return groupDigits(toPad(padAmount(p.expr))) || '…';
@@ -497,13 +513,24 @@ export default function AddTransaction() {
         >
           {rateText}
         </button>
+        <button
+          type="button"
+          className={`fx-btn fx-lock${rateLocked ? ' fx-lock--on' : ''}`}
+          onClick={toggleLock}
+          aria-pressed={rateLocked}
+          aria-label={rateLocked ? 'Курс закреплён' : 'Курс не закреплён'}
+          title={rateLocked ? 'Курс закреплён' : 'Курс не закреплён'}
+        >
+          <CategoryIcon icon={rateLocked ? '🔒' : '🔓'} color={rateLocked ? '#60a5fa' : MUTED} />
+        </button>
         <button type="button" className="fx-btn" onClick={rf.flip} aria-label="Перевернуть курс" title="Перевернуть курс">⇄</button>
         {rf.amounts.mode === 'manual' && (
-          <button type="button" className="fx-btn fx-btn--accent" onClick={rf.restoreRate} disabled={rf.rateStatus === 'loading'} aria-label="Вернуть рыночный курс" title="Вернуть рыночный курс">↺</button>
+          <button type="button" className="fx-btn fx-btn--accent" onClick={restoreRate} disabled={rf.rateStatus === 'loading'} aria-label="Вернуть рыночный курс" title="Вернуть рыночный курс">↺</button>
         )}
         <span className="fx-mid__line" />
       </div>
       {fxRow('in', <span className="fx-cur">{walletCurrency}</span>, `Сумма в валюте кошелька, ${walletCurrency}`)}
+      <p className="fx-hint">{rateLocked ? 'Курс закреплён — суммы считаются друг из друга' : 'Курс считается из двух сумм'}</p>
     </div>
   );
 

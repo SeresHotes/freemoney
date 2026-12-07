@@ -3202,3 +3202,17 @@ code {
 .fx-btn--accent {
   color: var(--accent);
 }
+.fx-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.fx-lock--on {
+  border-color: var(--accent);
+}
+.fx-hint {
+  margin: 0.15rem 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
