@@ -22,6 +22,23 @@
 export const FIELDS = ['out', 'rate', 'in'];
 export const INITIAL_ORDER = ['in', 'out', 'rate'];
 
+// Замок курса (форма расхода/дохода): какое поле пересчитается при правке field.
+//   курс закреплён — суммы считаются друг из друга (правка курса — сумма в
+//   валюте кошелька);
+//   курс открыт — правка суммы пересчитывает курс.
+export function lockedCalcField(field, rateLocked) {
+  if (field === 'rate') return 'in';
+  if (!rateLocked) return 'rate';
+  return field === 'out' ? 'in' : 'out';
+}
+
+// Очередь пересчёта, при которой правка field пересчитает lockedCalcField:
+// пересчитывается давнее из двух других полей (targetFor), значит оно — первым.
+export function lockedOrder(field, rateLocked) {
+  const calc = lockedCalcField(field, rateLocked);
+  return [calc, ...['out', 'rate', 'in'].filter((f) => f !== calc && f !== field), field];
+}
+
 // Число из текста поля: запятая как разделитель, пробелы игнорируются.
 // Пустое/нечисловое/неположительное/бесконечное — null.
 export function parsePositive(value) {

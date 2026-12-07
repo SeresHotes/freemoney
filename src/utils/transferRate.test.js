@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   applyLoadedRate,
+  lockedCalcField,
+  lockedOrder,
   applyRate,
   createRequestGate,
   rateReloadReason,
@@ -299,5 +301,29 @@ describe('шаблон', () => {
     // следом — рыночный курс на дату формы, режим auto
     s = applyRate(s, 420, EUR_AMD, { rateDate: '2026-12-02' });
     expect(s).toMatchObject({ out: '12', in: '5040', mode: 'auto' });
+  });
+});
+
+describe('замок курса', () => {
+  const cur = { from: 'EUR', to: 'RUB' };
+  const base = () => ({ ...initialState(), out: '100', in: '9000', rate: '90', k: 90 });
+
+  it('закреплён: суммы считаются друг из друга', () => {
+    expect(lockedCalcField('out', true)).toBe('in');
+    expect(lockedCalcField('in', true)).toBe('out');
+    expect(lockedCalcField('rate', true)).toBe('in');
+    let s = { ...base(), order: lockedOrder('in', true) };
+    s = editField(s, 'in', '9200', cur);
+    expect(s.rate).toBe('90');
+    expect(Number(s.out)).toBeCloseTo(102.22, 2);
+  });
+
+  it('открыт: правка суммы пересчитывает курс', () => {
+    expect(lockedCalcField('out', false)).toBe('rate');
+    expect(lockedCalcField('in', false)).toBe('rate');
+    let s = { ...base(), order: lockedOrder('in', false) };
+    s = editField(s, 'in', '9200', cur);
+    expect(s.out).toBe('100');
+    expect(Number(s.rate)).toBeCloseTo(92, 6);
   });
 });

@@ -874,57 +874,6 @@ h2 {
   color: #fbbf24;
   font-weight: 600;
 }
-/* Перевод между валютами: «1 USD = [курс] RUB» и подсветка поля, которое
-   пересчитается при правке (см. utils/transferRate.js). */
-.rate-field__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-.rate-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.rate-row__side {
-  color: var(--muted);
-  white-space: nowrap;
-  font-weight: 600;
-}
-.rate-row__input {
-  flex: 1;
-  min-width: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  text-align: center;
-}
-.rate-row__flip {
-  flex-shrink: 0;
-  width: 2.75rem;
-  align-self: stretch;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text);
-  font-size: 1.2rem;
-  cursor: pointer;
-}
-.field__input--calc {
-  border-style: dashed;
-  color: var(--muted);
-}
-.field__calc-hint {
-  color: var(--accent);
-  font-size: 0.8rem;
-}
-/* Откуда курс: «курс на ДД.ММ» / «вручную» / не загрузился. */
-.rate-field__note {
-  font-size: 0.8rem;
-}
-.rate-field__note--error {
-  color: #f59e0b;
-}
 .cat-item__right {
   display: flex;
   align-items: center;
@@ -2108,9 +2057,6 @@ code {
 .tpl-strip::-webkit-scrollbar {
   display: none;
 }
-.tpl-strip--form {
-  margin-bottom: 0.75rem;
-}
 .tpl-chip {
   --tpl-color: var(--accent);
   flex: 0 0 auto;
@@ -2176,11 +2122,6 @@ code {
 .tpl-sheet__actions {
   display: grid;
   gap: 0.5rem;
-}
-.tpl-save-btn {
-  background: transparent;
-  color: var(--accent);
-  border: 1px dashed var(--accent);
 }
 .tpl-save {
   padding-bottom: 0.5rem;
@@ -2754,4 +2695,565 @@ code {
   from {
     transform: translateY(24px);
   }
+}
+
+/* ── Форма расхода/дохода (AddTransaction) ────────────────────────────────
+   Сумма набирается своей клавиатурой-калькулятором (CalcPad), прижатой к низу
+   экрана. Кошелёк — в карточке суммы, категория — полем со шторкой, дата,
+   теги и конверт — тоже шторками. Другая валюта — виджет .fx. */
+.entry-head {
+  gap: 0.6rem;
+}
+.entry-type {
+  flex: 1;
+}
+.entry-type .type-switch__btn {
+  padding: 0.45rem 0.5rem;
+}
+.entry-icon-btn {
+  flex: 0 0 auto;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: none;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.entry-icon-btn--danger {
+  font-size: 1.1rem;
+}
+.entry__form {
+  gap: 0.8rem;
+}
+.entry-ic {
+  margin-right: 0.45rem;
+}
+.entry-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  padding: 0.3rem 0.5rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.entry-card .field__input {
+  background: var(--bg);
+}
+.entry-wallet {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.35rem 0.4rem;
+  text-align: left;
+  cursor: pointer;
+}
+.entry-wallet__name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry-caret {
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-left: 0.35rem;
+}
+.entry-chev {
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  margin-left: auto;
+  padding-left: 0.5rem;
+}
+.entry-wallet__bal {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.entry-note {
+  font-size: 1.05rem;
+}
+.entry-field {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.entry-field--empty {
+  color: var(--muted);
+}
+.entry-field__icon {
+  margin-right: 0.55rem;
+  font-size: 1.15rem;
+}
+.entry-field--sm {
+  font-size: 0.9rem;
+  padding: 0.55rem 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.entry-field--sm .entry-caret {
+  margin-left: auto;
+  padding-left: 0.4rem;
+}
+.entry-fields {
+  display: flex;
+  gap: 0.5rem;
+}
+.entry-fields > * {
+  flex: 1 1 0;
+}
+.entry-hash {
+  color: var(--muted);
+  font-weight: 700;
+  margin-right: 0.45rem;
+}
+.entry-budget {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0 0.4rem;
+  margin-top: -0.3rem;
+  text-align: left;
+  cursor: pointer;
+}
+.entry-budget .entry-ic {
+  margin-right: 0.1rem;
+}
+/* Шторки выбора: содержимое прокручивается, если не влезает. */
+.entry-sheet {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0.25rem;
+}
+.entry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.entry-list__row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.entry-list__row--on {
+  border-color: var(--accent);
+}
+.entry-date {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Страница во всю высоту, клавиатура — внизу, над нижним меню. */
+.entry {
+  padding-bottom: 0;
+}
+.entry .entry__form {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.entry-display {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.4rem;
+  min-height: 3.6rem;
+}
+.entry-display__nums {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  overflow: hidden;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 0.1rem 0.4rem;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.entry-display__expr {
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.entry-display__expr--small {
+  font-size: 1.15rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.entry-display__expr--empty {
+  color: var(--muted);
+}
+.entry-display__res {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.entry-display__cur {
+  flex: 0 0 auto;
+  appearance: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.6rem;
+}
+.entry-display__cur.amount-row__cur--foreign {
+  border-color: #fbbf24;
+  background-color: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+  font-weight: 600;
+}
+.entry-dock {
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  padding: 0.5rem 0 0.75rem;
+}
+.calc-pad {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.calc-pad__key {
+  min-height: 3.1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: none;
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.35rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.calc-pad__key {
+  -webkit-touch-callout: none;
+}
+.calc-pad__key:active {
+  filter: brightness(1.3);
+}
+.calc-pad__key:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.calc-pad__key--op {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.calc-pad__key--fn {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 1.15rem;
+}
+.calc-pad__key--value {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--income);
+}
+.calc-pad__small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+}
+.calc-pad__tiny {
+  font-size: 0.6rem;
+  font-weight: 500;
+  opacity: 0.85;
+  margin-top: 0.15rem;
+  max-width: 100%;
+  padding: 0 0.15rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* «=» / «✓ сохранить» — справа, на две нижние строки. */
+.calc-pad__go {
+  grid-column: 5;
+  grid-row: 3 / span 2;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 1.7rem;
+}
+.calc-pad__go--save {
+  background: var(--accent);
+  color: #071b33;
+}
+
+/* Строки-суммы (PadRow, EntryKit): метка слева, число справа. Активная — с
+   рамкой, посчитанная — серая. Другая валюта (.fx) — две такие строки, между
+   ними курс. */
+.fx {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.pad-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.45rem;
+  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+.pad-row--on {
+  border-color: var(--accent);
+}
+.pad-row__val {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  background: none;
+  border: none;
+  padding: 0.1rem 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.pad-row--auto:not(.pad-row--on) .pad-row__val {
+  color: var(--muted);
+  font-weight: 600;
+}
+.pad-row__expr {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.pad-eq {
+  color: var(--muted);
+  font-weight: 500;
+  margin-right: 0.35rem;
+}
+.pad-tag {
+  flex: 0 0 auto;
+  min-width: 3.6rem;
+  appearance: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 0.4rem 0.55rem;
+}
+.pad-tag--foreign {
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fbbf24;
+}
+.fx-mid {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.3rem;
+}
+.fx-mid__line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.fx-rate {
+  flex: 0 1 auto;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.3rem 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.fx-rate--on {
+  border-color: var(--accent);
+}
+.fx-rate--auto:not(.fx-rate--on) {
+  color: var(--muted);
+}
+.fx-rate--error {
+  color: var(--expense);
+}
+.fx-btn {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.fx-btn--accent {
+  color: var(--accent);
+}
+.fx-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.fx-lock--on {
+  border-color: var(--accent);
+}
+.fx-hint {
+  margin: 0.15rem 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.entry-display__nums--on {
+  border-color: var(--accent);
+}
+.entry-title {
+  flex: 1;
+  margin: 0;
+  font-size: 1.35rem;
+}
+.entry-wallet--static {
+  cursor: default;
+}
+.entry-wallet__prefix {
+  color: var(--muted);
+  margin-right: 0.4rem;
+}
+.entry-field__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+/* Итог под строками (проценты, корректировка): «+52,40 ₽ → станет 10 552 ₽». */
+.entry-summary {
+  margin: 0.1rem 0 0;
+  padding: 0 0.4rem;
+  text-align: right;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.entry-summary b {
+  color: var(--text);
+  font-weight: 600;
+}
+.entry-field .entry-caret,
+.entry-field .entry-chev {
+  margin-left: auto;
+  padding-left: 0.4rem;
+}
+.entry-display__unit {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.95rem;
+  min-width: 3rem;
+  text-align: center;
+}
+/* Переключатель в самой форме (долг, проценты), а не в шапке: не растягивать. */
+.entry__form > .entry-type {
+  flex: 0 0 auto;
+}
+/* Строка человека в долге, когда он новый: сразу поле имени, ▾ — выбрать из списка. */
+.entry-wallet--input {
+  gap: 0;
+}
+.entry-wallet__input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.35rem 0.6rem;
+}
+.entry-wallet__input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.entry-wallet__pick {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0.3rem 0.2rem 0.3rem 0.6rem;
+  cursor: pointer;
+}
+/* Активное поле и так с рамкой — фокус кнопки-«экрана» не рисуем. */
+.pad-row__val:focus-visible,
+.entry-display__nums:focus-visible {
+  outline: none;
 }
