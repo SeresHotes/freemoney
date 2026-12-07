@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 const CLOSE_PX = 80; // стянул ниже — закрыть
@@ -14,6 +15,8 @@ const CLOSE_MS = 220; // анимация закрытия, как в .wallet-sh
 // другой экран из шторки — navigate(..., { replace: true }), если возвращаться в неё
 // не нужно (иначе в истории останется её пустой шаг).
 // full — на весь экран, с большой ручкой из трёх полосок; header — содержимое, за которое тоже можно тянуть.
+// Рисуется порталом в <body>: внутри прокручиваемой .app__main iOS Safari держит
+// шторку в слое этой области, и значки нижнего меню оказывались поверх неё.
 const BottomSheet = forwardRef(function BottomSheet({ title, onClose, full = false, header = null, children }, ref) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -69,7 +72,7 @@ const BottomSheet = forwardRef(function BottomSheet({ title, onClose, full = fal
     else setDragY(0);
   };
   const dragStyle = dragY && !closing ? { transform: `translateY(${dragY}px)`, transition: 'none' } : undefined;
-  return (
+  return createPortal(
     <div className={`wallet-sheet${closing ? ' wallet-sheet--closing' : ''}`} onClick={close}>
       <div
         className={`wallet-sheet__box${full ? ' wallet-sheet__box--full' : ''}`}
@@ -91,7 +94,8 @@ const BottomSheet = forwardRef(function BottomSheet({ title, onClose, full = fal
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 });
 
