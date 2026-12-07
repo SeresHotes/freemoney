@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BackButton from '../components/BackButton';
-import AmountInput from '../components/AmountInput';
+import BottomSheet from '../components/BottomSheet';
+import {
+  DateSheetBody, DeleteButton, EntryPage, EntryTitle, NoteInput, PadRow, PadTag, WalletButton, WhenButton,
+} from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalance } from '../utils/finance';
+import { useEntryPad, usePadField } from '../hooks/useEntryPad';
 import { confirmDialog } from '../utils/confirm';
 
 // Аккуратно печатаем число в поле: округляем до копеек и убираем хвостовые нули.
@@ -13,6 +16,7 @@ const parse = (s) => Number(String(s).replace(',', '.'));
 
 // Корректировку правим двумя связанными полями: «итоговый баланс» и «изменение».
 // Правка одного пересчитывает второе. Валюта берётся от кошелька — без выбора.
+// Вид — как у новой корректировки (NewAdjustment.jsx) плюс дата и заметка.
 export default function EditAdjustment({ tx }) {
   const navigate = useNavigate();
   const { wallets, transactions, updateTransaction, deleteTransaction } = useApp();
@@ -45,6 +49,17 @@ export default function EditAdjustment({ tx }) {
 
   const change = parse(changeStr);
   const hasChange = changeStr.trim() !== '' && !Number.isNaN(change);
+
+  const formRef = useRef(null);
+  const calc = useEntryPad({
+    final: usePadField(finalStr, onFinalChange),
+    change: usePadField(changeStr, onChangeChange),
+  }, { initial: 'final' });
+  const quick = calc.target === 'final'
+    ? { title: 'Без неё', value: base, label: formatAmount(base, currency) }
+    : null;
+  const sheetRef = useRef(null);
+  const [dateSheet, setDateSheet] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -80,68 +95,43 @@ export default function EditAdjustment({ tx }) {
     }
   };
 
+  const target = parse(finalStr);
   return (
-    <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton />
-        <h1>Корректировка баланса</h1>
-      </header>
-
-      <form className="form" onSubmit={handleSubmit}>
-        <div className="field">
-          <span className="field__label">Кошелёк</span>
-          <p className="muted">{wallet ? `${wallet.name} (${currency})` : currency}</p>
-        </div>
-
-        <div className="field">
-          <span className="field__label">Баланс без этой корректировки</span>
-          <p className="muted">{formatAmount(base, currency)}</p>
-        </div>
-
-        <label className="field">
-          <span className="field__label">Итоговый баланс, {currency}</span>
-          <AmountInput
-            placeholder="0"
-            value={finalStr}
-            onChange={onFinalChange}
-            quickAmounts={[{ label: 'Без корректировки', value: base, currency }]}
-          />
-        </label>
-
-        <label className="field">
-          <span className="field__label">
-            Изменение баланса, {currency}
-            {hasChange && <span className="muted"> · {change > 0 ? 'пополнение' : 'списание'}</span>}
-          </span>
-          <AmountInput
-            placeholder="0"
-            value={changeStr}
-            onChange={onChangeChange}
-          />
-        </label>
-
-        <div className="field">
-          <span className="field__label">Дата и время</span>
-          <div className="datetime-row">
-            <input className="field__input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            <input className="field__input datetime-row__time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+    <EntryPage
+      header={(
+        <>
+          <EntryTitle>Корректировка</EntryTitle>
+          <DeleteButton label="Удалить корректировку" onClick={handleDelete} disabled={saving} />
+        </>
+      )}
+      formRef={formRef}
+      onSubmit={handleSubmit}
+      pad={calc.padProps({ quick, formRef, disabled: saving })}
+      after={dateSheet && (
+        <BottomSheet ref={sheetRef} title="Дата и время" onClose={() => setDateSheet(false)}>
+          <div className="entry-sheet">
+            <DateSheetBody date={date} time={time} setDate={setDate} setTime={setTime} close={() => sheetRef.current?.close()} />
           </div>
+        </BottomSheet>
+      )}
+    >
+      <div className="entry-card">
+        <WalletButton name={wallet?.name || tx.wallet} currency={currency} balance={walletBalance(transactions, tx.wallet)} />
+        <div className="fx">
+          <PadRow calc={calc} field="final" left={<PadTag>Итог</PadTag>} label={`Итоговый баланс, ${currency}`} auto={calc.target === 'change'} />
+          <PadRow calc={calc} field="change" left={<PadTag>±</PadTag>} label={`Изменение баланса, ${currency}`} auto={calc.target === 'final'} />
+          {finalStr.trim() !== '' && !Number.isNaN(target) && (
+            <p className="entry-summary">
+              Без неё <b>{formatAmount(base, currency)}</b> → станет <b>{formatAmount(target, currency)}</b>
+            </p>
+          )}
         </div>
+      </div>
 
-        <label className="field">
-          <span className="field__label">Заметка (необязательно)</span>
-          <input className="field__input" type="text" value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
+      <NoteInput value={note} onChange={setNote} />
+      <WhenButton wide date={date} time={time} onClick={() => setDateSheet(true)} />
 
-        {formError && <p className="form-error">{formError}</p>}
-
-        <button type="submit" className="btn btn--block btn--primary" disabled={saving}>
-          {saving ? 'Сохраняю…' : 'Сохранить'}
-        </button>
-        <button type="button" className="btn btn--block btn--danger" onClick={handleDelete} disabled={saving}>
-          Удалить корректировку
-        </button>
-      </form>
-    </div>
+      {formError && <p className="form-error">{formError}</p>}
+    </EntryPage>
   );
 }

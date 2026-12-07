@@ -17,12 +17,14 @@ const tailNumber = (s) => (s.match(/[0-9,]*$/) || [''])[0];
 // Число для вставки: «1550.5» → «1550,5» (так оно и набиралось бы).
 export const padNumber = (n) => formatResult(n).replace('.', ',');
 
-// Нажатие клавиши: '0'…'9', ',', '+', '−', '×', '÷', '()', '⌫', '='.
+// Нажатие клавиши: '0'…'9', ',', '+', '−', '×', '÷', '()', '⌫', '=', 'clear'
+// (стереть всё — удержание ⌫).
 // value — число для вставки (клавиша «Весь баланс»: key 'value').
 export function pressKey(expr, key, value) {
   const s = expr || '';
   const ch = last(s);
   if (key === '⌫') return s.slice(0, -1);
+  if (key === 'clear') return '';
   if (key === '=') {
     if (!isExpression(s)) return s;
     const v = evaluate(s);
@@ -72,3 +74,10 @@ export function padAmount(expr) {
   const v = evaluate(s);
   return v == null ? '' : formatResult(v);
 }
+
+// Число из формы — для показа на калькуляторе: «1250.5» → «1250,5», знак — «−».
+export const toPad = (text) => String(text ?? '').replace('.', ',').replace(/^[-–—]/, '−');
+
+// Разряды на экране калькулятора: «143900+1200» → «143 900+1 200» (тонкий пробел).
+export const groupDigits = (text) => String(text ?? '')
+  .replace(/(^|[^0-9,])(\d{4,})/g, (_, pre, d) => pre + d.replace(/\B(?=(\d{3})+$)/g, '\u2009'));

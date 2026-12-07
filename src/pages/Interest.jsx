@@ -1,19 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BackButton from '../components/BackButton';
-import AmountInput from '../components/AmountInput';
+import BottomSheet from '../components/BottomSheet';
+import {
+  DateSheetBody, EntryPage, EntryTitle, HeadSwitch, PadRow, PadTag, PickList, WalletButton, WhenButton,
+} from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
-import { walletBalanceAsOf } from '../utils/finance';
+import { walletBalance, walletBalanceAsOf } from '../utils/finance';
+import { useEntryPad, usePadField } from '../hooks/useEntryPad';
 
 const fmt = (n) => (Number.isFinite(n) ? String(Number(n.toFixed(2))) : '');
 const parse = (s) => Number(String(s).replace(',', '.'));
 
 // Проценты — балансовая операция (не доход/расход, без категории). Считаем от
 // «было» (по умолчанию — баланс кошелька на выбранную дату, можно поправить
-// вручную) и ставки; «станет» показывается без правки. Смена даты подставляет
-// баланс на тот момент.
+// вручную) и ставки; что получится — строкой под ними. Смена даты подставляет
+// баланс на тот момент. Числа — клавиатурой-калькулятором, как в форме расхода.
 export default function Interest() {
   const { wallets, transactions, accrueInterest } = useApp();
   const navigate = useNavigate();
@@ -49,6 +52,21 @@ export default function Interest() {
   const subtract = mode === 'subtract';
   const newBalance = base + (subtract ? -amount : amount);
 
+  const formRef = useRef(null);
+  const calc = useEntryPad({
+    percent: usePadField(percent, setPercent),
+    base: usePadField(baseStr, (v) => { setBaseStr(v); setBaseTouched(true); }),
+  }, { initial: 'percent' });
+  const quick = calc.target === 'base' && wallet
+    ? { title: 'Баланс на дату', value: balanceAsOf, label: formatAmount(balanceAsOf, wallet.currency) }
+    : null;
+
+  const sheetRef = useRef(null);
+  const [sheet, setSheet] = useState(null); // 'wallet' | 'date'
+  const closeSheet = () => sheetRef.current?.close();
+  const setDateFresh = (v) => { setDate(v); setBaseTouched(false); };
+  const setTimeFresh = (v) => { setTime(v); setBaseTouched(false); };
+
   const submit = async (e) => {
     e.preventDefault();
     setFormError(null);
@@ -67,91 +85,49 @@ export default function Interest() {
   };
 
   return (
-    <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton />
-        <h1>Проценты</h1>
-      </header>
-
-      <form className="form" onSubmit={submit}>
-        <label className="field">
-          <span className="field__label">Счёт</span>
-          <select
-            className="field__input field__input--select"
-            value={walletId}
-            onChange={(e) => { setWalletId(e.target.value); setBaseTouched(false); }}
-          >
-            {active.map((w) => (
-              <option key={w.name} value={w.name}>{w.name} ({w.currency})</option>
-            ))}
-          </select>
-        </label>
-
-        <div className="field">
-          <span className="field__label">Дата и время</span>
-          <div className="datetime-row">
-            <input
-              className="field__input"
-              type="date"
-              value={date}
-              onChange={(e) => { setDate(e.target.value); setBaseTouched(false); }}
-            />
-            <input
-              className="field__input datetime-row__time"
-              type="time"
-              value={(time || '').slice(0, 5)}
-              onChange={(e) => { setTime(e.target.value); setBaseTouched(false); }}
-            />
+    <EntryPage
+      header={<EntryTitle>Проценты</EntryTitle>}
+      formRef={formRef}
+      onSubmit={submit}
+      pad={calc.padProps({ quick, formRef, disabled: saving })}
+      after={sheet && (
+        <BottomSheet ref={sheetRef} title={sheet === 'wallet' ? 'Счёт' : 'Дата и время'} onClose={() => setSheet(null)}>
+          <div className="entry-sheet">
+            {sheet === 'wallet' && (
+              <PickList
+                items={active.map((w) => ({ key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === walletId }))}
+                onPick={(n) => { setWalletId(n); setBaseTouched(false); closeSheet(); }}
+              />
+            )}
+            {sheet === 'date' && <DateSheetBody date={date} time={time} setDate={setDateFresh} setTime={setTimeFresh} close={closeSheet} />}
           </div>
+        </BottomSheet>
+      )}
+    >
+      <HeadSwitch
+        label="Что сделать"
+        value={mode}
+        onChange={setMode}
+        options={[['add', 'Начислить', 'income'], ['subtract', 'Списать', 'expense']]}
+      />
+
+      <div className="entry-card">
+        <WalletButton name={walletId} currency={wallet?.currency} balance={wallet ? walletBalance(transactions, wallet.name) : null} onClick={() => setSheet('wallet')} />
+        <div className="fx">
+          <PadRow calc={calc} field="percent" left={<PadTag>%</PadTag>} label="Процент" />
+          <PadRow calc={calc} field="base" left={<PadTag>Было</PadTag>} label={`Было, ${wallet?.currency || ''}`} />
+          {wallet && hasBase && rate > 0 && (
+            <p className="entry-summary">
+              {subtract ? 'Списать' : 'Начислить'} <b>{subtract ? '−' : '+'}{formatAmount(amount, wallet.currency)}</b>
+              {' · станет '}<b>{formatAmount(newBalance, wallet.currency)}</b>
+            </p>
+          )}
         </div>
+      </div>
 
-        <label className="field">
-          <span className="field__label">
-            Было{wallet ? `, ${wallet.currency}` : ''}
-            {wallet && !baseTouched && <span className="muted"> · баланс на дату</span>}
-          </span>
-          <AmountInput
-            placeholder="0"
-            value={baseStr}
-            onChange={(v) => { setBaseStr(v); setBaseTouched(true); }}
-            quickAmounts={wallet ? [{ label: 'Баланс на дату', value: balanceAsOf, currency: wallet.currency }] : []}
-          />
-        </label>
+      <WhenButton wide date={date} time={time} onClick={() => setSheet('date')} />
 
-        <label className="field">
-          <span className="field__label">Что сделать</span>
-          <select className="field__input field__input--select" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="add">Начислить (+)</option>
-            <option value="subtract">Списать (−)</option>
-          </select>
-        </label>
-
-        <label className="field">
-          <span className="field__label">Процент, %</span>
-          <input
-            className="field__input field__input--amount"
-            type="text"
-            inputMode="decimal"
-            placeholder="например 5"
-            value={percent}
-            onChange={(e) => setPercent(e.target.value)}
-            autoFocus
-          />
-        </label>
-
-        {wallet && hasBase && rate > 0 && (
-          <div className="balance-card" style={{ padding: '1rem' }}>
-            <div className="muted">Было: {formatAmount(base, wallet.currency)}</div>
-            <div className="balance-card__value" style={{ fontSize: '1.4rem' }}>
-              {subtract ? 'Списать −' : 'Начислить +'}{formatAmount(amount, wallet.currency)}
-            </div>
-            <div className="muted">Станет: {formatAmount(newBalance, wallet.currency)}</div>
-          </div>
-        )}
-
-        {formError && <p className="form-error">{formError}</p>}
-        <button type="submit" className="btn btn--block btn--primary" disabled={saving}>{saving ? 'Выполняю…' : subtract ? 'Списать' : 'Начислить'}</button>
-      </form>
-    </div>
+      {formError && <p className="form-error">{formError}</p>}
+    </EntryPage>
   );
 }

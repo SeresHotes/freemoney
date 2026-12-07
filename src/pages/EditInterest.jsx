@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BackButton from '../components/BackButton';
-import AmountInput from '../components/AmountInput';
+import BottomSheet from '../components/BottomSheet';
+import {
+  DateSheetBody, DeleteButton, EntryPage, EntryTitle, HeadSwitch, NoteInput, PadRow, PadTag, WalletButton, WhenButton,
+} from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
-import { walletBalanceAsOf } from '../utils/finance';
+import { walletBalance, walletBalanceAsOf } from '../utils/finance';
+import { useEntryPad, usePadField } from '../hooks/useEntryPad';
 import { confirmDialog } from '../utils/confirm';
 
 const fmt = (n) => (Number.isFinite(n) ? String(Number(n.toFixed(2))) : '');
@@ -12,7 +15,8 @@ const parse = (s) => Number(String(s).replace(',', '.'));
 
 // Правка процентной операции своим экраном (не общей формой дохода/расхода):
 // «было» (по умолчанию — баланс на дату операции, редактируемо), процент, режим
-// и read-only «станет». Смена даты пересчитывает «было» из баланса на тот момент.
+// и строка «станет». Смена даты пересчитывает «было» из баланса на тот момент.
+// Вид — как у нового начисления (Interest.jsx), кошелёк не меняется.
 export default function EditInterest({ tx }) {
   const navigate = useNavigate();
   const { wallets, transactions, updateTransaction, deleteTransaction } = useApp();
@@ -87,94 +91,69 @@ export default function EditInterest({ tx }) {
     }
   };
 
+  const formRef = useRef(null);
+  const calc = useEntryPad({
+    percent: usePadField(percent, setPercent),
+    base: usePadField(baseStr, (v) => { setBaseStr(v); setBaseTouched(true); }),
+  }, { initial: 'percent' });
+  const quick = calc.target === 'base'
+    ? { title: 'Баланс на дату', value: balanceAsOf, label: formatAmount(balanceAsOf, currency) }
+    : null;
+
+  const sheetRef = useRef(null);
+  const [dateSheet, setDateSheet] = useState(false);
+  const closeSheet = () => sheetRef.current?.close();
+
   return (
-    <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton />
-        <h1>Проценты</h1>
-      </header>
-
-      <form className="form" onSubmit={handleSubmit}>
-        <div className="field">
-          <span className="field__label">Счёт</span>
-          <p className="muted">{wallet ? `${wallet.name} (${currency})` : currency}</p>
-        </div>
-
-        <div className="field">
-          <span className="field__label">Дата и время</span>
-          <div className="datetime-row">
-            <input
-              className="field__input"
-              type="date"
-              value={date}
-              onChange={(e) => { setDate(e.target.value); setBaseTouched(false); }}
-            />
-            <input
-              className="field__input datetime-row__time"
-              type="time"
-              value={(time || '').slice(0, 5)}
-              onChange={(e) => { setTime(e.target.value); setBaseTouched(false); }}
+    <EntryPage
+      header={(
+        <>
+          <EntryTitle>Проценты</EntryTitle>
+          <DeleteButton label="Удалить операцию" onClick={handleDelete} disabled={saving} />
+        </>
+      )}
+      formRef={formRef}
+      onSubmit={handleSubmit}
+      pad={calc.padProps({ quick, formRef, disabled: saving })}
+      after={dateSheet && (
+        <BottomSheet ref={sheetRef} title="Дата и время" onClose={() => setDateSheet(false)}>
+          <div className="entry-sheet">
+            <DateSheetBody
+              date={date}
+              time={time}
+              setDate={(v) => { setDate(v); setBaseTouched(false); }}
+              setTime={(v) => { setTime(v); setBaseTouched(false); }}
+              close={closeSheet}
             />
           </div>
+        </BottomSheet>
+      )}
+    >
+      <HeadSwitch
+        label="Что сделать"
+        value={mode}
+        onChange={setMode}
+        options={[['add', 'Начислить', 'income'], ['subtract', 'Списать', 'expense']]}
+      />
+
+      <div className="entry-card">
+        <WalletButton name={wallet?.name || tx.wallet} currency={currency} balance={walletBalance(transactions, tx.wallet)} />
+        <div className="fx">
+          <PadRow calc={calc} field="percent" left={<PadTag>%</PadTag>} label="Процент" />
+          <PadRow calc={calc} field="base" left={<PadTag>Было</PadTag>} label={`Было, ${currency}`} />
+          {hasBase && rate > 0 && (
+            <p className="entry-summary">
+              {subtract ? 'Списать' : 'Начислить'} <b>{subtract ? '−' : '+'}{formatAmount(amount, currency)}</b>
+              {' · станет '}<b>{formatAmount(newBalance, currency)}</b>
+            </p>
+          )}
         </div>
+      </div>
 
-        <label className="field">
-          <span className="field__label">
-            Было, {currency}
-            {!baseTouched && <span className="muted"> · баланс на дату</span>}
-          </span>
-          <AmountInput
-            placeholder="0"
-            value={baseStr}
-            onChange={(v) => { setBaseStr(v); setBaseTouched(true); }}
-            quickAmounts={[{ label: 'Баланс на дату', value: balanceAsOf, currency }]}
-          />
-        </label>
+      <NoteInput value={note} onChange={setNote} />
+      <WhenButton wide date={date} time={time} onClick={() => setDateSheet(true)} />
 
-        <label className="field">
-          <span className="field__label">Что сделать</span>
-          <select className="field__input field__input--select" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="add">Начислить (+)</option>
-            <option value="subtract">Списать (−)</option>
-          </select>
-        </label>
-
-        <label className="field">
-          <span className="field__label">Процент, %</span>
-          <input
-            className="field__input field__input--amount"
-            type="text"
-            inputMode="decimal"
-            placeholder="например 5"
-            value={percent}
-            onChange={(e) => setPercent(e.target.value)}
-          />
-        </label>
-
-        {hasBase && rate > 0 && (
-          <div className="balance-card" style={{ padding: '1rem' }}>
-            <div className="muted">Было: {formatAmount(base, currency)}</div>
-            <div className="balance-card__value" style={{ fontSize: '1.4rem' }}>
-              {subtract ? 'Списать −' : 'Начислить +'}{formatAmount(amount, currency)}
-            </div>
-            <div className="muted">Станет: {formatAmount(newBalance, currency)}</div>
-          </div>
-        )}
-
-        <label className="field">
-          <span className="field__label">Заметка (необязательно)</span>
-          <input className="field__input" type="text" value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
-
-        {formError && <p className="form-error">{formError}</p>}
-
-        <button type="submit" className="btn btn--block btn--primary" disabled={saving}>
-          {saving ? 'Сохраняю…' : 'Сохранить'}
-        </button>
-        <button type="button" className="btn btn--block btn--danger" onClick={handleDelete} disabled={saving}>
-          Удалить операцию
-        </button>
-      </form>
-    </div>
+      {formError && <p className="form-error">{formError}</p>}
+    </EntryPage>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pressKey, padAmount } from './calcPad';
+import { pressKey, padAmount, toPad, groupDigits } from './calcPad';
 
 const type = (keys, start = '') => keys.reduce((s, k) => pressKey(s, k), start);
 
@@ -38,6 +38,7 @@ describe('pressKey', () => {
 
   it('стирание и вставка числа', () => {
     expect(pressKey('450', '⌫')).toBe('45');
+    expect(pressKey('1200+350', 'clear')).toBe('');
     expect(pressKey('', 'value', 143900)).toBe('143900');
     expect(pressKey('1000+', 'value', 99.5)).toBe('1000+99,5');
     expect(pressKey('450', 'value', 1000)).toBe('1000');
@@ -52,5 +53,16 @@ describe('padAmount', () => {
     expect(padAmount('1200+')).toBe('1200');
     expect(padAmount('1÷0')).toBe('');
     expect(padAmount('')).toBe('');
+  });
+});
+
+describe('toPad / groupDigits', () => {
+  it('показ числа на калькуляторе', () => {
+    expect(toPad('1250.5')).toBe('1250,5');
+    expect(toPad('-200')).toBe('−200');
+    expect(toPad(null)).toBe('');
+    expect(groupDigits('143900+1200')).toBe('143\u2009900+1\u2009200');
+    expect(groupDigits('12,5')).toBe('12,5');
+    expect(groupDigits('1234,5678')).toBe('1\u2009234,5678');
   });
 });

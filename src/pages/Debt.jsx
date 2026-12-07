@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import BackButton from '../components/BackButton';
-import AmountInput from '../components/AmountInput';
+import BottomSheet from '../components/BottomSheet';
+import {
+  DateSheetBody, DeleteButton, EntryPage, EntryTitle, FxBlock, HeadSwitch, NoteInput, PadDisplay,
+  PadTag, PickList, WalletButton, WhenButton, quickKey,
+} from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
 import { todayIso, nowTime } from '../utils/format';
 import { formatAmount } from '../utils/currencies';
-import RateField from '../components/RateField';
 import { walletBalance, isDebtWallet } from '../utils/finance';
 import { useBalanceChip } from '../hooks/useBalanceChip';
 import { useRateFields } from '../hooks/useRateFields';
+import { useEntryPad, usePadField, useRateLock } from '../hooks/useEntryPad';
 import { parsePositive, stateFromLegs } from '../utils/transferRate';
 import { confirmDialog } from '../utils/confirm';
+
+// Долг — в стиле формы расхода: куда ушли / откуда пришли деньги — переключателем,
+// человек и кошелёк — в карточке суммы (шторками), сумма — калькулятором.
 
 const NEW = '__new__';
 
@@ -64,7 +70,17 @@ export default function Debt() {
     keepFirstPair: editing,
     resetOrderOnPairChange: true,
   });
-  const { amounts, setAmounts, edit, different, calcClass, calcHint, focusProps } = rf;
+  const { amounts, setAmounts, different } = rf;
+  const lock = useRateLock(rf);
+  const calc = useEntryPad({
+    out: usePadField(amounts.out, lock.edit('out')),
+    rate: usePadField(amounts.rate, lock.edit('rate')),
+    in: usePadField(amounts.in, lock.edit('in')),
+  }, { initial: 'out', enabled: different ? ['out', 'rate', 'in'] : ['out'] });
+  const formRef = useRef(null);
+  const sheetRef = useRef(null);
+  const [sheet, setSheet] = useState(null); // 'who' | 'wallet' | 'date'
+  const closeSheet = () => sheetRef.current?.close();
 
   // Инициализация: из пары (правка) либо дефолтами (создание).
   useEffect(() => {
@@ -156,93 +172,79 @@ export default function Debt() {
     }
   };
 
+  // «Весь долг» (в валюте активной строки), а если долга нет и деньги уходят — весь баланс.
+  const quick = calc.target === 'in' ? quickKey(debtDebt[0], 'Весь долг')
+    : calc.target === 'out' ? (quickKey(debtWork[0], 'Весь долг') || (direction === 'out' ? quickKey(workBalance[0]) : null))
+    : null;
+  const whoBalance = !isNew && counterparty ? walletBalance(transactions, counterparty.name) : null;
+  const whoItems = [
+    ...debtWallets.map((w) => ({
+      key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: !isNew && w.name === counterpartyName,
+    })),
+    { key: NEW, name: '➕ Новый…', on: isNew },
+  ];
+  const walletItems = cashWallets.map((w) => ({
+    key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === workWallet,
+  }));
+
   return (
-    <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton />
-        <h1>{editing ? 'Правка долга' : 'Долг'}</h1>
-      </header>
-
-      <form className="form" onSubmit={submit}>
-        <label className="field">
-          <span className="field__label">Что произошло</span>
-          <select className="field__input field__input--select" value={direction} onChange={(e) => setDirection(e.target.value)}>
-            <option value="out">Деньги ушли — дал в долг / погасил свой</option>
-            <option value="in">Деньги пришли — мне вернули / я занял</option>
-          </select>
-        </label>
-
-        <label className="field">
-          <span className="field__label">Кому / от кого</span>
-          <select
-            className="field__input field__input--select"
-            value={isNew ? NEW : counterpartyName}
-            onChange={(e) => setCounterpartyName(e.target.value)}
-            disabled={editing}
-          >
-            {debtWallets.map((w) => (
-              <option key={w.name} value={w.name}>
-                {w.name} · {formatAmount(walletBalance(transactions, w.name), w.currency)}
-              </option>
-            ))}
-            {!editing && <option value={NEW}>➕ Новый…</option>}
-          </select>
-        </label>
-
-        {isNew && (
-          <label className="field">
-            <span className="field__label">Имя</span>
-            <input className="field__input" type="text" placeholder="Например: Петя" value={newName} onChange={(e) => setNewName(e.target.value)} />
-          </label>
-        )}
-
-        <label className="field">
-          <span className="field__label">Кошелёк</span>
-          <select className="field__input field__input--select" value={workWallet} onChange={(e) => setWorkWallet(e.target.value)}>
-            {cashWallets.map((w) => <option key={w.name} value={w.name}>{w.name} ({w.currency})</option>)}
-          </select>
-        </label>
-
-        <label className="field">
-          <span className="field__label">Сумма{work ? `, ${work.currency}` : ''}{calcHint('out')}</span>
-          <AmountInput className={`field__input field__input--amount${calcClass('out')}`} value={amounts.out} onChange={edit('out')} {...focusProps('out')} autoFocus={!editing} quickAmounts={quickWork} />
-        </label>
-
-        {different && <RateField rf={rf} />}
-
-        {different && (
-          <label className="field">
-            <span className="field__label">Сумма в валюте долга, {debtCurrency}{calcHint('in')}</span>
-            <AmountInput className={`field__input field__input--amount${calcClass('in')}`} value={amounts.in} onChange={edit('in')} {...focusProps('in')} quickAmounts={debtDebt} />
-          </label>
-        )}
-
-        <div className="field">
-          <span className="field__label">Дата и время</span>
-          <div className="datetime-row">
-            <input className="field__input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            <input className="field__input datetime-row__time" type="time" value={(time || '').slice(0, 5)} onChange={(e) => setTime(e.target.value)} />
+    <EntryPage
+      header={(
+        <>
+          <EntryTitle>{editing ? 'Правка долга' : 'Долг'}</EntryTitle>
+          {editing && <DeleteButton label="Удалить запись долга" onClick={remove} disabled={saving} />}
+        </>
+      )}
+      formRef={formRef}
+      onSubmit={submit}
+      pad={calc.padProps({ quick, formRef, disabled: saving })}
+      after={sheet && (
+        <BottomSheet ref={sheetRef} title={{ who: 'Кому / от кого', wallet: 'Кошелёк', date: 'Дата и время' }[sheet]} onClose={() => setSheet(null)}>
+          <div className="entry-sheet">
+            {sheet === 'who' && <PickList items={whoItems} onPick={(n) => { setCounterpartyName(n); closeSheet(); }} />}
+            {sheet === 'wallet' && <PickList items={walletItems} onPick={(n) => { setWorkWallet(n); closeSheet(); }} />}
+            {sheet === 'date' && <DateSheetBody date={date} time={time} setDate={setDate} setTime={setTime} close={closeSheet} />}
           </div>
-        </div>
+        </BottomSheet>
+      )}
+    >
+      <HeadSwitch
+        label="Что произошло"
+        value={direction}
+        onChange={setDirection}
+        options={[['out', 'Деньги ушли', 'expense'], ['in', 'Деньги пришли', 'income']]}
+      />
 
-        <label className="field">
-          <span className="field__label">Заметка (необязательно)</span>
-          <input className="field__input" type="text" placeholder="За что" value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
-
-        <p className="muted" style={{ fontSize: '0.8rem' }}>
-          Общий капитал не меняется — деньги переходят между кошельком и долгом.
-          Баланс: «+» вам должны, «−» должны вы.
-        </p>
-
-        {formError && <p className="form-error">{formError}</p>}
-        <button type="submit" className="btn btn--block btn--primary" disabled={saving}>{saving ? 'Сохраняю…' : editing ? 'Сохранить' : 'Записать'}</button>
-        {editing && (
-          <button type="button" className="btn btn--block" style={{ marginTop: '0.5rem' }} onClick={remove} disabled={saving}>
-            🗑️ Удалить
-          </button>
+      <div className="entry-card">
+        <WalletButton
+          icon="👤"
+          name={isNew ? '' : counterpartyName}
+          placeholder="Новый человек"
+          currency={counterparty?.currency}
+          balance={whoBalance}
+          onClick={editing ? undefined : () => setSheet('who')}
+        />
+        {isNew && (
+          <input className="field__input entry-name" type="text" placeholder="Имя" aria-label="Имя" value={newName} onChange={(e) => setNewName(e.target.value)} />
         )}
-      </form>
-    </div>
+        <WalletButton name={workWallet} currency={work?.currency} balance={work ? walletBalance(transactions, work.name) : null} onClick={() => setSheet('wallet')} />
+        {different ? (
+          <FxBlock
+            calc={calc}
+            rf={rf}
+            lock={lock}
+            top={{ left: <PadTag>{work?.currency}</PadTag>, label: `Сумма, ${work?.currency}` }}
+            bottom={{ left: <PadTag>{debtCurrency}</PadTag>, label: `Сумма в валюте долга, ${debtCurrency}` }}
+          />
+        ) : (
+          <PadDisplay calc={calc} field="out" right={<span className="entry-display__unit">{work?.currency}</span>} />
+        )}
+      </div>
+
+      <NoteInput value={note} onChange={setNote} placeholder="За что" />
+      <WhenButton wide date={date} time={time} onClick={() => setSheet('date')} />
+
+      {formError && <p className="form-error">{formError}</p>}
+    </EntryPage>
   );
 }

@@ -3,68 +3,24 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import { sortByUsage } from '../utils/chipRows';
 import CategoryIcon from '../components/CategoryIcon';
-import CalcPad from '../components/CalcPad';
 import { useApp } from '../context/AppContext';
-import { newId, todayIso, nowTime, daysAgoIso, shortDay } from '../utils/format';
+import { newId, todayIso, nowTime } from '../utils/format';
 import { CURRENCIES, formatAmount } from '../utils/currencies';
 import { walletBalance } from '../utils/finance';
-import { isExpression } from '../utils/calc';
-import { padAmount, pressKey } from '../utils/calcPad';
 import { BudgetChoiceList, budgetLeftText, useBudgetChoice } from '../components/BudgetChoice';
 import { useRateFields } from '../hooks/useRateFields';
-import { initialState, lockedCalcField, lockedOrder, parsePositive, stateFromLegs } from '../utils/transferRate';
+import { useEntryPad, usePadField, useRateLock } from '../hooks/useEntryPad';
+import { initialState, parsePositive, stateFromLegs } from '../utils/transferRate';
 import BottomSheet from '../components/BottomSheet';
+import {
+  DateSheetBody, DeleteButton, EntryPage, FieldButton, FxBlock, HeadButton, HeadSwitch,
+  NoteInput, PadDisplay, PadTag, PickList, RowIcon, WalletButton, WhenButton, quickKey,
+} from '../components/EntryKit';
 import { templatePrefill, templateFromForm } from '../utils/templates';
 import { useBalanceChip } from '../hooks/useBalanceChip';
 import EditAdjustment from './EditAdjustment';
 import EditInterest from './EditInterest';
 import { confirmDialog } from '../utils/confirm';
-
-// Значки строк формы — эмодзи, рисуются выбранным стилем иконок (CategoryIcon).
-const MUTED = '#94a3b8';
-const RowIcon = ({ icon }) => <CategoryIcon icon={icon} color={MUTED} className="entry-ic" />;
-
-// «Сегодня, 14:30» / «Вчера, 09:05» / «26 нояб., 18:00» (другой год — с годом).
-function whenLabel(date, time) {
-  const t = (time || '').slice(0, 5);
-  let d;
-  if (date === todayIso()) d = 'Сегодня';
-  else if (date === daysAgoIso(1)) d = 'Вчера';
-  else {
-    d = shortDay(date);
-    if (date.slice(0, 4) !== todayIso().slice(0, 4)) d += ` ${date.slice(0, 4)}`;
-  }
-  return t ? `${d}, ${t}` : d;
-}
-
-// Сумма для показа на клавиатуре-калькуляторе: «1250.5» → «1250,5», знак — «−».
-const rateFmt = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 4 });
-// Знак валюты для подписи курса: «1 € = 92 ₽».
-function symOf(cur) {
-  try {
-    return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur })
-      .formatToParts(0).find((p) => p.type === 'currency')?.value || cur;
-  } catch {
-    return cur;
-  }
-}
-const toPad = (text) => String(text ?? '').replace('.', ',').replace(/^[-–—]/, '−');
-// Поле, которое набирается клавиатурой-калькулятором: строка («1200+350», «−240»)
-// и её значение для формы (padAmount). Если значение поменяла сама форма
-// (пересчёт по курсу), показывается уже оно — в том же рендере, без отставания.
-function usePadField(value, onChange) {
-  const [typed, setTyped] = useState(() => ({ expr: toPad(value), source: value }));
-  const expr = value === typed.source ? typed.expr : toPad(value);
-  const set = (next) => {
-    const out = padAmount(next);
-    setTyped({ expr: next, source: out });
-    onChange(out);
-  };
-  return { expr, set, isExpr: isExpression(expr) };
-}
-
-// Разряды на экране калькулятора: «143900+1200» → «143 900+1 200».
-const groupDigits = (text) => text.replace(/(^|[^0-9,])(\d{4,})/g, (_, pre, d) => pre + d.replace(/\B(?=(\d{3})+$)/g, '\u2009'));
 
 export default function AddTransaction() {
   const params = useParams();
@@ -225,13 +181,9 @@ export default function AddTransaction() {
   });
   const { amounts } = rf;
   // Замок курса: закреплён (по умолчанию) — суммы считаются друг из друга,
-  // открыт — курс считается из двух сумм. Перед каждой правкой ставим очередь
-  // пересчёта (lockedOrder), чтобы пересчиталось именно то, что обещает замок.
-  const [rateLocked, setRateLocked] = useState(true);
-  const edit = (field) => (value) => {
-    rf.setAmounts((st) => ({ ...st, order: lockedOrder(field, rateLocked) }));
-    rf.edit(field)(value);
-  };
+  // открыт — курс считается из двух сумм (useRateLock).
+  const lock = useRateLock(rf);
+  const { edit } = lock;
   const amount = amounts.out;
   const setMagnitude = edit('out');
   const setAmount = (text) => {
@@ -296,42 +248,15 @@ export default function AddTransaction() {
   const budgetChoice = useBudgetChoice({ value: budget, category, tags, date });
 
   // Клавиатура-калькулятор набирает одно из полей: сумму (out), а при другой
-  // валюте — ещё курс (rate) и сумму в валюте кошелька (in). Активное поле
-  // выбирается нажатием на него и подсвечено.
-  const pads = {
+  // валюте — ещё курс (rate) и сумму в валюте кошелька (in).
+  const calc = useEntryPad({
     out: usePadField(neg + amount, setAmount),
     rate: usePadField(amounts.rate, edit('rate')),
     in: usePadField(amounts.in, edit('in')),
-  };
-  const [padTarget, setPadTarget] = useState('out');
-  const target = crossCurrency ? padTarget : 'out';
-  const pad = pads[target];
-  // Набирают курс — значит, он известен: замок закрывается.
-  const pickPad = (field) => {
-    setPadTarget(field);
-    if (field === 'rate') setRateLocked(true);
-  };
-  const toggleLock = () => setRateLocked((v) => !v);
-  // Рыночный курс — тоже закреплённый; пересчитается сумма, которую не набирают.
-  const restoreRate = () => {
-    setRateLocked(true);
-    rf.setAmounts((st) => ({ ...st, order: lockedOrder(target === 'rate' ? 'out' : target, true) }));
-    rf.restoreRate();
-  };
-  const quickOf = (chip) => (chip
-    ? { value: chip.value, label: `${chip.approx ? '≈ ' : ''}${formatAmount(Math.round(chip.value), chip.currency)}` }
-    : null);
+  }, { initial: 'out', enabled: crossCurrency ? ['out', 'rate', 'in'] : ['out'] });
   // «Весь баланс»: для суммы — в валюте ввода, для суммы кошелька — в его валюте.
-  const padQuick = target === 'out' ? quickOf(balanceInEntry[0]) : target === 'in' ? quickOf(balanceInWallet[0]) : null;
-  const padKey = (k) => pad.set(k === 'value' ? pressKey(pad.expr, 'value', padQuick?.value) : pressKey(pad.expr, k));
-  const padGo = () => {
-    if (pad.isExpr) pad.set(pressKey(pad.expr, '='));
-    else formRef.current?.requestSubmit();
-  };
-  // Клавиатура прижата к низу экрана (над нижним меню). Пока набирают текст
-  // (заметку) — она спрятана.
-  const [typing, setTyping] = useState(false);
-  const isTextField = (el) => el?.matches?.('input:not([type=date]):not([type=time]), textarea');
+  const padQuick = calc.target === 'out' ? quickKey(balanceInEntry[0])
+    : calc.target === 'in' ? quickKey(balanceInWallet[0]) : null;
 
   // Корректировку и проценты правим отдельными формами; перевод — только удаляем.
   if (editing && editingTx?.type === 'adjust') {
@@ -381,7 +306,7 @@ export default function AddTransaction() {
     if (crossCurrency) {
       finalAmount = parsePositive(amounts.in);
       if (!finalAmount) {
-        setPadTarget('in');
+        calc.pick('in');
         setFormError(rf.rateStatus === 'loading'
           ? 'Курс ещё загружается — подождите секунду'
           : `Укажите сумму в валюте кошелька (${walletCurrency})`);
@@ -427,30 +352,12 @@ export default function AddTransaction() {
 
   const cat = categories.find((c) => c.name === category);
   const walletBal = walletBalance(transactions, walletId);
-  const inWallet = parsePositive(amounts.in);
   const { budget: budgetObj, state: budgetState, list: budgetList } = budgetChoice;
   // Пока категории нет, автоматический конверт ещё не известен — строки нет.
   const showBudget = isExpense && budgetList.length > 0 && Boolean(category || budget);
   const budgetLabel = budgetObj ? budgetObj.name : 'Без конверта';
   const budgetNote = budgetObj ? budgetLeftText(budgetState, budgetObj.currency) : '';
   const budgetOver = budgetState && budgetState.left < -0.005;
-
-  const typeSwitch = (
-    <div className="type-switch entry-type" role="radiogroup" aria-label="Тип операции">
-      {[['expense', 'Расход'], ['income', 'Доход']].map(([value, label]) => (
-        <button
-          type="button"
-          key={value}
-          role="radio"
-          aria-checked={type === value}
-          className={`type-switch__btn type-switch__btn--${value}${type === value ? ' type-switch__btn--active' : ''}`}
-          onClick={() => changeType(value)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
 
   const currencySelect = (className) => (
     <select
@@ -465,276 +372,162 @@ export default function AddTransaction() {
   );
 
   // Кошелёк — в одной карточке с суммой: откуда деньги и сколько там есть.
-  const walletRow = (
-    <button type="button" className="entry-wallet" onClick={() => setSheet('wallet')}>
-      <RowIcon icon="💳" />
-      <span className="entry-wallet__name">{walletId || 'Кошелёк'}</span>
-      <span className="entry-caret">▾</span>
-      {walletId && <span className="entry-wallet__bal">{formatAmount(walletBal, walletCurrency)}</span>}
-    </button>
-  );
-
-  // Другая валюта: две одинаковые строки — сумма в валюте ввода и в валюте
-  // кошелька, между ними курс (⇄ — в другую сторону, ↺ — вернуть рыночный,
-  // замок — закреплён ли курс). Нажатие на строку или курс — его набирает
-  // клавиатура. То, что посчитается само, — серое, со знаком «=».
-  const rateNum = parsePositive(amounts.rate);
-  const calcField = lockedCalcField(target, rateLocked);
-  const shown = (f) => {
-    const p = pads[f];
-    if (p.isExpr) return groupDigits(toPad(padAmount(p.expr))) || '…';
-    if (f === 'rate' && target !== 'rate' && rateNum) return rateFmt.format(rateNum);
-    return groupDigits(p.expr) || '0';
-  };
-  const fxRow = (f, left, label) => (
-    <div className={`fx-row${target === f ? ' fx-row--on' : ''}${calcField === f ? ' fx-row--auto' : ''}`}>
-      {left}
-      <button type="button" className="fx-row__val" onClick={() => pickPad(f)} aria-label={label} aria-pressed={target === f}>
-        {pads[f].isExpr && <span className="fx-row__expr">{groupDigits(pads[f].expr)}</span>}
-        <span>{calcField === f && target !== f && <span className="fx-eq">=</span>}{shown(f)}</span>
-      </button>
-    </div>
-  );
-  const rateFailed = Boolean(rf.rateError) && !rateNum;
-  const rateText = rf.rateStatus === 'loading' && !rateNum
-    ? 'Загружаю курс…'
-    : rateFailed ? 'Курс не загрузился' : `1 ${symOf(rf.rateBase)} = ${shown('rate')} ${symOf(rf.rateQuote)}`;
-  const currencyBox = crossCurrency && (
-    <div className="fx">
-      {fxRow('out', currencySelect('fx-cur fx-cur--entry'), `Сумма, ${entryCurrency}`)}
-      <div className="fx-mid">
-        <span className="fx-mid__line" />
-        <button
-          type="button"
-          className={`fx-rate${target === 'rate' ? ' fx-rate--on' : ''}${calcField === 'rate' ? ' fx-rate--auto' : ''}${rateFailed ? ' fx-rate--error' : ''}`}
-          onClick={() => pickPad('rate')}
-          aria-label={`Курс: ${rf.rateQuote} за 1 ${rf.rateBase}`}
-          aria-pressed={target === 'rate'}
-        >
-          {rateText}
-        </button>
-        <button
-          type="button"
-          className={`fx-btn fx-lock${rateLocked ? ' fx-lock--on' : ''}`}
-          onClick={toggleLock}
-          aria-pressed={rateLocked}
-          aria-label={rateLocked ? 'Курс закреплён' : 'Курс не закреплён'}
-          title={rateLocked ? 'Курс закреплён' : 'Курс не закреплён'}
-        >
-          <CategoryIcon icon={rateLocked ? '🔒' : '🔓'} color={rateLocked ? '#60a5fa' : MUTED} />
-        </button>
-        <button type="button" className="fx-btn" onClick={rf.flip} aria-label="Перевернуть курс" title="Перевернуть курс">⇄</button>
-        {rf.amounts.mode === 'manual' && (
-          <button type="button" className="fx-btn fx-btn--accent" onClick={restoreRate} disabled={rf.rateStatus === 'loading'} aria-label="Вернуть рыночный курс" title="Вернуть рыночный курс">↺</button>
-        )}
-        <span className="fx-mid__line" />
-      </div>
-      {fxRow('in', <span className="fx-cur">{walletCurrency}</span>, `Сумма в валюте кошелька, ${walletCurrency}`)}
-      <p className="fx-hint">{rateLocked ? 'Курс закреплён — суммы считаются друг из друга' : 'Курс считается из двух сумм'}</p>
-    </div>
-  );
-
-  const noteInput = (
-    <input
-      className="field__input entry-note"
-      type="text"
-      placeholder="Заметка"
-      aria-label="Заметка"
-      value={note}
-      onChange={(e) => setNote(e.target.value)}
-      enterKeyHint="done"
-      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-    />
-  );
-
-  const categoryField = (
-    <button type="button" className={`entry-field entry-field--category${cat ? '' : ' entry-field--empty'}`} onClick={() => setSheet('category')}>
-      {cat
-        ? <><CategoryIcon icon={cat.icon} color={cat.color} className="entry-field__icon" />{cat.name}</>
-        : 'Категория'}
-      <span className="entry-chev">›</span>
-    </button>
-  );
-
   const tagsText = tags.length ? tags.join(', ') : '';
 
+
   const sheetTitle = { wallet: 'Кошелёк', category: 'Категория', date: 'Дата и время', tags: 'Теги', budget: 'Конверт' }[sheet];
+  const sheets = sheet && (
+    <BottomSheet ref={sheetRef} title={sheetTitle} onClose={() => setSheet(null)}>
+      <div className="entry-sheet">
+        {sheet === 'wallet' && (
+          <PickList
+            items={activeWallets.map((w) => ({ key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === walletId }))}
+            onPick={(name) => { changeWallet(name); closeSheet(); }}
+          />
+        )}
+        {sheet === 'category' && (
+          <div className="category-grid">
+            {sortedCategories.map((c) => (
+              <button
+                type="button"
+                key={c.name}
+                className={`category-chip${c.name === category ? ' category-chip--active' : ''}`}
+                onClick={() => { setCategory(c.name); closeSheet(); }}
+              >
+                <CategoryIcon icon={c.icon} color={c.color} className="category-chip__icon" />{c.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {sheet === 'date' && <DateSheetBody date={date} time={time} setDate={setDate} setTime={setTime} close={closeSheet} />}
+        {sheet === 'tags' && (tagOrder.length === 0 ? (
+          <p className="muted">Тегов пока нет. <button type="button" className="link-btn-inline" onClick={() => navigate('/tags', { replace: true })}>Создать</button></p>
+        ) : (
+          <div className="tag-picker">
+            {tagOrder.map((t) => (
+              <button
+                type="button"
+                key={t}
+                className={`tag-chip tag-chip--pick${tags.includes(t) ? ' tag-chip--active' : ''}`}
+                onClick={() => toggleTag(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        ))}
+        {sheet === 'budget' && (
+          <BudgetChoiceList choice={budgetChoice} category={category} onPick={(v) => { setBudget(v); closeSheet(); }} />
+        )}
+      </div>
+    </BottomSheet>
+  );
+
+  const tplSheetEl = (
+    tplSheet && (
+      <BottomSheet ref={tplSheetRef} title="Новый шаблон" onClose={() => setTplSheet(null)}>
+        <div className="form tpl-save">
+          <input
+            className="field__input"
+            type="text"
+            placeholder="Название шаблона, например «Кофе»"
+            value={tplSheet.name}
+            onChange={(e) => setTplSheet((s) => ({ ...s, name: e.target.value }))}
+            autoFocus
+          />
+          <div className="field">
+            <span className="field__label">Запомнить в шаблоне ({isExpense ? 'расход' : 'доход'})</span>
+            {[
+              ['wallet', 'Кошелёк', walletId],
+              ['currency', 'Валюта', entryCurrency],
+              ['amount', 'Сумма', amount],
+              ['category', 'Категория', category],
+              ['tags', 'Теги', tags.join(', ')],
+              ['note', 'Заметка', note.trim()],
+            ].filter(([k]) => tplSheet.has[k]).map(([k, label, value]) => (
+              <label key={k} className="tpl-save__row">
+                <input
+                  type="checkbox"
+                  checked={tplSheet.pick[k]}
+                  onChange={(e) => setTplSheet((s) => ({ ...s, pick: { ...s.pick, [k]: e.target.checked } }))}
+                />
+                <span>{label}</span>
+                <span className="muted tpl-save__value">{value}</span>
+              </label>
+            ))}
+            <span className="muted hint">Не отмеченное останется пустым — его заполните при вводе.</span>
+          </div>
+          {tplSheet.error && <p className="form-error">{tplSheet.error}</p>}
+          <button type="button" className="btn btn--block btn--primary" onClick={submitTemplate} disabled={tplSheet.busy}>
+            Сохранить шаблон
+          </button>
+        </div>
+      </BottomSheet>
+    )
+  );
 
   return (
-    <div className="page page--fill entry">
-      <header className="page__header page__header--with-back entry-head">
-        <BackButton />
-        {typeSwitch}
-        <button type="button" className="entry-icon-btn" onClick={openTplSheet} disabled={saving} aria-label="Сохранить как шаблон" title="Сохранить как шаблон">☆</button>
-        {editing && (
-          <button type="button" className="entry-icon-btn entry-icon-btn--danger" onClick={handleDelete} disabled={saving} aria-label="Удалить операцию" title="Удалить операцию"><CategoryIcon icon="🗑" color="#f87171" /></button>
+    <EntryPage
+      header={(
+        <>
+          <HeadSwitch
+            label="Тип операции"
+            value={type}
+            onChange={changeType}
+            options={[['expense', 'Расход', 'expense'], ['income', 'Доход', 'income']]}
+          />
+          <HeadButton label="Сохранить как шаблон" onClick={openTplSheet} disabled={saving}>☆</HeadButton>
+          {editing && <DeleteButton label="Удалить операцию" onClick={handleDelete} disabled={saving} />}
+        </>
+      )}
+      formRef={formRef}
+      onSubmit={handleSubmit}
+      pad={calc.padProps({ quick: padQuick, formRef, disabled: saving })}
+      after={<>{sheets}{tplSheetEl}</>}
+    >
+      {/* Кошелёк — в одной карточке с суммой: откуда деньги и сколько там есть. */}
+      <div className="entry-card">
+        <WalletButton name={walletId} currency={walletCurrency} balance={walletBal} onClick={() => setSheet('wallet')} />
+        {crossCurrency ? (
+          <FxBlock
+            calc={calc}
+            rf={rf}
+            lock={lock}
+            top={{ left: currencySelect('pad-tag pad-tag--foreign'), label: `Сумма, ${entryCurrency}` }}
+            bottom={{ left: <PadTag>{walletCurrency}</PadTag>, label: `Сумма в валюте кошелька, ${walletCurrency}` }}
+          />
+        ) : (
+          <PadDisplay calc={calc} field="out" right={currencySelect('entry-display__cur')} />
         )}
-      </header>
+      </div>
 
-      <form
-        ref={formRef}
-        className="form entry__form"
-        onSubmit={handleSubmit}
-        onFocus={(e) => { if (isTextField(e.target)) setTyping(true); }}
-        onBlur={(e) => { if (isTextField(e.target)) setTyping(false); }}
-      >
-        <div className="entry-card">
-          {walletRow}
-          {currencyBox || (
-            <div className="entry-display">
-              <button type="button" className="entry-display__nums" onClick={() => pickPad('out')} aria-label="Сумма" aria-live="polite">
-                <span className={`entry-display__expr${pads.out.isExpr ? ' entry-display__expr--small' : ''}${pads.out.expr ? '' : ' entry-display__expr--empty'}`}>{groupDigits(pads.out.expr) || '0'}</span>
-                {pads.out.isExpr && <span className="entry-display__res">= {padAmount(pads.out.expr) ? groupDigits(toPad(padAmount(pads.out.expr))) : '…'}</span>}
-              </button>
-              {currencySelect('entry-display__cur')}
-            </div>
-          )}
-        </div>
+      <NoteInput value={note} onChange={setNote} />
 
-        {noteInput}
-
-        {available.length === 0 ? (
-          <p className="muted">Нет активных категорий этого типа. <button type="button" className="link-btn-inline" onClick={() => navigate('/categories')}>Добавить</button></p>
-        ) : categoryField}
-
-        {showBudget && (
-          <button type="button" className="entry-budget" onClick={() => setSheet('budget')}>
-            <RowIcon icon="✉" />
-            <span>{budgetLabel}</span>
-            {budgetNote && <span className={budgetOver ? 'budget-row__left--over' : 'muted'}>· {budgetNote}</span>}
-            <span className="entry-chev">›</span>
-          </button>
-        )}
-        <div className="entry-fields">
-          <button type="button" className="entry-field entry-field--sm" onClick={() => setSheet('date')}>
-            <RowIcon icon="📅" />{whenLabel(date, time)}<span className="entry-caret">▾</span>
-          </button>
-          <button type="button" className={`entry-field entry-field--sm${tagsText ? '' : ' entry-field--empty'}`} onClick={() => setSheet('tags')}>
-            <span className="entry-hash">#</span>{tagsText || 'теги'}<span className="entry-caret">▾</span>
-          </button>
-        </div>
-
-        {formError && <p className="form-error">{formError}</p>}
-
-        {!typing && (
-          <div className="entry-dock">
-            <CalcPad onKey={padKey} isExpr={pad.isExpr} onGo={padGo} quick={padQuick} disabled={saving} />
-          </div>
-        )}
-      </form>
-
-      {sheet && (
-        <BottomSheet ref={sheetRef} title={sheetTitle} onClose={() => setSheet(null)}>
-          <div className="entry-sheet">
-            {sheet === 'wallet' && (
-              <ul className="entry-list">
-                {activeWallets.map((w) => (
-                  <li key={w.name}>
-                    <button type="button" className={`entry-list__row${w.name === walletId ? ' entry-list__row--on' : ''}`} onClick={() => { changeWallet(w.name); closeSheet(); }}>
-                      <span>{w.name}</span>
-                      <span className="muted">{formatAmount(walletBalance(transactions, w.name), w.currency)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {sheet === 'category' && (
-              <div className="category-grid">
-                {sortedCategories.map((c) => (
-                  <button
-                    type="button"
-                    key={c.name}
-                    className={`category-chip${c.name === category ? ' category-chip--active' : ''}`}
-                    onClick={() => { setCategory(c.name); closeSheet(); }}
-                  >
-                    <CategoryIcon icon={c.icon} color={c.color} className="category-chip__icon" />{c.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {sheet === 'date' && (
-              <div className="entry-date">
-                <div className="tag-picker">
-                  {['Сегодня', 'Вчера', 'Позавчера'].map((label, i) => (
-                    <button
-                      type="button"
-                      key={label}
-                      className={`tag-chip tag-chip--pick${date === daysAgoIso(i) ? ' tag-chip--active' : ''}`}
-                      onClick={() => { setDate(daysAgoIso(i)); closeSheet(); }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <div className="datetime-row">
-                  <input className="field__input" type="date" aria-label="Дата" value={date} onChange={(e) => setDate(e.target.value)} />
-                  <input className="field__input datetime-row__time" type="time" aria-label="Время" value={(time || '').slice(0, 5)} onChange={(e) => setTime(e.target.value)} />
-                </div>
-              </div>
-            )}
-            {sheet === 'tags' && (tagOrder.length === 0 ? (
-              <p className="muted">Тегов пока нет. <button type="button" className="link-btn-inline" onClick={() => navigate('/tags', { replace: true })}>Создать</button></p>
-            ) : (
-              <div className="tag-picker">
-                {tagOrder.map((t) => (
-                  <button
-                    type="button"
-                    key={t}
-                    className={`tag-chip tag-chip--pick${tags.includes(t) ? ' tag-chip--active' : ''}`}
-                    onClick={() => toggleTag(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            ))}
-            {sheet === 'budget' && (
-              <BudgetChoiceList choice={budgetChoice} category={category} onPick={(v) => { setBudget(v); closeSheet(); }} />
-            )}
-          </div>
-        </BottomSheet>
+      {available.length === 0 ? (
+        <p className="muted">Нет активных категорий этого типа. <button type="button" className="link-btn-inline" onClick={() => navigate('/categories')}>Добавить</button></p>
+      ) : (
+        <button type="button" className={`entry-field entry-field--category${cat ? '' : ' entry-field--empty'}`} onClick={() => setSheet('category')}>
+          {cat
+            ? <><CategoryIcon icon={cat.icon} color={cat.color} className="entry-field__icon" />{cat.name}</>
+            : 'Категория'}
+          <span className="entry-chev">›</span>
+        </button>
       )}
 
-      {tplSheet && (
-        <BottomSheet ref={tplSheetRef} title="Новый шаблон" onClose={() => setTplSheet(null)}>
-          <div className="form tpl-save">
-            <input
-              className="field__input"
-              type="text"
-              placeholder="Название шаблона, например «Кофе»"
-              value={tplSheet.name}
-              onChange={(e) => setTplSheet((s) => ({ ...s, name: e.target.value }))}
-              autoFocus
-            />
-            <div className="field">
-              <span className="field__label">Запомнить в шаблоне ({isExpense ? 'расход' : 'доход'})</span>
-              {[
-                ['wallet', 'Кошелёк', walletId],
-                ['currency', 'Валюта', entryCurrency],
-                ['amount', 'Сумма', amount],
-                ['category', 'Категория', category],
-                ['tags', 'Теги', tags.join(', ')],
-                ['note', 'Заметка', note.trim()],
-              ].filter(([k]) => tplSheet.has[k]).map(([k, label, value]) => (
-                <label key={k} className="tpl-save__row">
-                  <input
-                    type="checkbox"
-                    checked={tplSheet.pick[k]}
-                    onChange={(e) => setTplSheet((s) => ({ ...s, pick: { ...s.pick, [k]: e.target.checked } }))}
-                  />
-                  <span>{label}</span>
-                  <span className="muted tpl-save__value">{value}</span>
-                </label>
-              ))}
-              <span className="muted hint">Не отмеченное останется пустым — его заполните при вводе.</span>
-            </div>
-            {tplSheet.error && <p className="form-error">{tplSheet.error}</p>}
-            <button type="button" className="btn btn--block btn--primary" onClick={submitTemplate} disabled={tplSheet.busy}>
-              Сохранить шаблон
-            </button>
-          </div>
-        </BottomSheet>
+      {showBudget && (
+        <button type="button" className="entry-budget" onClick={() => setSheet('budget')}>
+          <RowIcon icon="✉" />
+          <span>{budgetLabel}</span>
+          {budgetNote && <span className={budgetOver ? 'budget-row__left--over' : 'muted'}>· {budgetNote}</span>}
+          <span className="entry-chev">›</span>
+        </button>
       )}
-    </div>
+      <div className="entry-fields">
+        <WhenButton date={date} time={time} onClick={() => setSheet('date')} />
+        <FieldButton hash text={tagsText || 'теги'} empty={!tagsText} onClick={() => setSheet('tags')} />
+      </div>
+
+      {formError && <p className="form-error">{formError}</p>}
+    </EntryPage>
   );
 }

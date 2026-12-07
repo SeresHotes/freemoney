@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { getRateInfo } from '../api/rates';
 import {
   applyLoadedRate, applyRate, createRequestGate, editField, flipRate, initialState, INITIAL_ORDER,
-  rateReloadReason, rateSourceLabel, shortDate, targetFor,
+  rateReloadReason, rateSourceLabel, shortDate,
 } from '../utils/transferRate';
 
 // Три связанных поля «сумма в валюте from» (out) — «курс» — «сумма в валюте to»
 // (in) для форм с двумя валютами: перевод, расход/доход в чужой валюте, долг.
 // Сама логика очереди пересчёта — чистые функции utils/transferRate.js; здесь —
-// состояние формы, подгрузка рыночного курса и подсветка пересчитываемого поля.
+// состояние формы и подгрузка рыночного курса. Что пересчитается при правке —
+// замок курса (useRateLock, hooks/useEntryPad.js).
 //
 // from / to — коды валют; date — дата операции (курс на неё, см. getRate).
 // ready — форма заполнена (при правке — из сохранённой операции); до этого
@@ -25,7 +26,6 @@ export function useRateFields({
   from, to, date, initial, ready = true, keepFirstPair = false, resetOrderOnPairChange = false,
 }) {
   const [amounts, setAmounts] = useState(initial ?? initialState);
-  const [focused, setFocused] = useState(null);
   // '' | 'loading' | 'error'; errorDate — на какую дату курс не загрузился.
   const [rateStatus, setRateStatus] = useState('');
   const [errorDate, setErrorDate] = useState('');
@@ -34,7 +34,7 @@ export function useRateFields({
   const cur = { from, to };
   const pair = from && to ? `${from}>${to}` : '';
 
-  // Правка поля: AmountInput отдаёт уже посчитанное число (или текст как есть).
+  // Правка поля: калькулятор отдаёт уже посчитанное число (или текст как есть).
   const edit = (field) => (value) => setAmounts((s) => editField(s, field, value, cur));
 
   // Подгрузить рыночный курс на дату формы и поставить его как правку курса
@@ -91,15 +91,6 @@ export function useRateFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pair, date]);
 
-  // Что пересчитается: при правке поля в фокусе — давнее из двух других, без
-  // фокуса — самое давнее вообще. Подсвечиваем, только когда валюты разные.
-  const calcField = focused ? targetFor(amounts.order, focused) : amounts.order[0];
-  const calcClass = (field) => (different && calcField === field ? ' field__input--calc' : '');
-  const calcHint = (field) => (different && calcField === field
-    ? <span className="field__calc-hint"> · пересчитается</span>
-    : null);
-  const focusProps = (field) => ({ onFocus: () => setFocused(field), onBlur: () => setFocused(null) });
-
   return {
     amounts,
     setAmounts,
@@ -117,9 +108,6 @@ export function useRateFields({
         : 'Курс недоступен — введите вручную')
       : '',
     different,
-    calcClass,
-    calcHint,
-    focusProps,
     // Курс в показываемом направлении: «1 rateBase = [курс] rateQuote».
     rateBase: amounts.inverted ? to : from,
     rateQuote: amounts.inverted ? from : to,

@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BackButton from '../components/BackButton';
-import AmountInput from '../components/AmountInput';
+import BottomSheet from '../components/BottomSheet';
+import { EntryPage, EntryTitle, PadRow, PadTag, PickList, WalletButton } from '../components/EntryKit';
 import { useApp } from '../context/AppContext';
 import { formatAmount } from '../utils/currencies';
 import { walletBalance } from '../utils/finance';
+import { useEntryPad, usePadField } from '../hooks/useEntryPad';
 
 const fmt = (n) => (Number.isFinite(n) ? String(Number(n.toFixed(2))) : '');
 const parse = (s) => Number(String(s).replace(',', '.'));
 
 // Быстрая корректировка с главной. Два связанных поля — «итоговый баланс» и
 // «изменение»: правка одного пересчитывает второе. Валюта берётся от кошелька.
+// Числа — клавиатурой-калькулятором, как в форме расхода.
 export default function NewAdjustment() {
   const navigate = useNavigate();
   const { wallets, transactions, setWalletBalance } = useApp();
@@ -44,8 +47,16 @@ export default function NewAdjustment() {
     setFinalStr(v.trim() === '' || Number.isNaN(n) ? '' : fmt(base + n));
   };
 
-  const change = parse(changeStr);
-  const hasChange = changeStr.trim() !== '' && !Number.isNaN(change);
+  const formRef = useRef(null);
+  const calc = useEntryPad({
+    final: usePadField(finalStr, onFinalChange),
+    change: usePadField(changeStr, onChangeChange),
+  }, { initial: 'final' });
+  const quick = calc.target === 'final' && wallet
+    ? { title: 'Сейчас', value: base, label: formatAmount(base, currency) }
+    : null;
+  const sheetRef = useRef(null);
+  const [walletSheet, setWalletSheet] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -79,57 +90,38 @@ export default function NewAdjustment() {
     );
   }
 
+  const target = parse(finalStr);
   return (
-    <div className="page">
-      <header className="page__header page__header--with-back">
-        <BackButton />
-        <h1>Корректировка баланса</h1>
-      </header>
-
-      <form className="form" onSubmit={handleSubmit}>
-        <label className="field">
-          <span className="field__label">Кошелёк</span>
-          <select className="field__input field__input--select" value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-            {activeWallets.map((w) => <option key={w.name} value={w.name}>{w.name} ({w.currency})</option>)}
-          </select>
-        </label>
-
-        <div className="field">
-          <span className="field__label">Сейчас в приложении</span>
-          <p className="muted">{formatAmount(base, currency)}</p>
+    <EntryPage
+      header={<EntryTitle>Корректировка</EntryTitle>}
+      formRef={formRef}
+      onSubmit={handleSubmit}
+      pad={calc.padProps({ quick, formRef, disabled: saving })}
+      after={walletSheet && (
+        <BottomSheet ref={sheetRef} title="Кошелёк" onClose={() => setWalletSheet(false)}>
+          <div className="entry-sheet">
+            <PickList
+              items={activeWallets.map((w) => ({ key: w.name, name: w.name, note: formatAmount(walletBalance(transactions, w.name), w.currency), on: w.name === walletId }))}
+              onPick={(n) => { setWalletId(n); sheetRef.current?.close(); }}
+            />
+          </div>
+        </BottomSheet>
+      )}
+    >
+      <div className="entry-card">
+        <WalletButton name={walletId} currency={currency} balance={wallet ? base : null} onClick={() => setWalletSheet(true)} />
+        <div className="fx">
+          <PadRow calc={calc} field="final" left={<PadTag>Итог</PadTag>} label={`Итоговый баланс, ${currency}`} auto={calc.target === 'change'} />
+          <PadRow calc={calc} field="change" left={<PadTag>±</PadTag>} label={`Изменение баланса, ${currency}`} auto={calc.target === 'final'} />
+          {wallet && finalStr.trim() !== '' && !Number.isNaN(target) && (
+            <p className="entry-summary">
+              Было <b>{formatAmount(base, currency)}</b> → станет <b>{formatAmount(target, currency)}</b>
+            </p>
+          )}
         </div>
+      </div>
 
-        <label className="field">
-          <span className="field__label">Итоговый баланс, {currency}</span>
-          <AmountInput
-            placeholder="0"
-            value={finalStr}
-            onChange={onFinalChange}
-            autoFocus
-            quickAmounts={wallet ? [{ label: 'Сейчас в приложении', value: base, currency }] : []}
-          />
-        </label>
-
-        <label className="field">
-          <span className="field__label">
-            Изменение баланса, {currency}
-            {hasChange && Math.abs(change) >= 0.005 && (
-              <span className="muted"> · {change > 0 ? 'пополнение' : 'списание'}</span>
-            )}
-          </span>
-          <AmountInput
-            placeholder="0"
-            value={changeStr}
-            onChange={onChangeChange}
-          />
-        </label>
-
-        {formError && <p className="form-error">{formError}</p>}
-
-        <button type="submit" className="btn btn--block btn--primary" disabled={saving}>
-          {saving ? 'Сохраняю…' : 'Сохранить'}
-        </button>
-      </form>
-    </div>
+      {formError && <p className="form-error">{formError}</p>}
+    </EntryPage>
   );
 }
