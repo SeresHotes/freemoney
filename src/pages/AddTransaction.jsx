@@ -482,14 +482,17 @@ export default function AddTransaction() {
   const rateNum = parsePositive(amounts.rate);
   const rateBlock = crossCurrency && (
     <>
-      <div className="entry-rate">
-        <span className={rf.rateError ? 'rate-field__note--error' : undefined}>
-          {rf.rateStatus === 'loading' && !inWallet
-            ? 'Загружаю курс…'
-            : rf.rateError && !inWallet
-              ? rf.rateError
-              : <>= {inWallet ? formatAmount(inWallet, walletCurrency) : '…'}{rateNum && ` · курс ${rateFmt.format(rateNum)}`}</>}
-        </span>
+      {/* Раскрыто — сумма и курс видны в самих полях, строку не дублируем. */}
+      <div className={`entry-rate${rateOpen ? ' entry-rate--open' : ''}`}>
+        {!rateOpen && (
+          <span className={rf.rateError ? 'rate-field__note--error' : undefined}>
+            {rf.rateStatus === 'loading' && !inWallet
+              ? 'Загружаю курс…'
+              : rf.rateError && !inWallet
+                ? rf.rateError
+                : <>= {inWallet ? formatAmount(inWallet, walletCurrency) : '…'}{rateNum && ` · курс ${rateFmt.format(rateNum)}`}</>}
+          </span>
+        )}
         <button type="button" className="link-btn-inline" onClick={toggleRate}>
           {rateOpen ? 'свернуть' : 'изменить'}
         </button>

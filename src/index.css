@@ -2845,6 +2845,9 @@ code {
 .entry-rate .link-btn-inline {
   flex: 0 0 auto;
 }
+.entry-rate--open {
+  justify-content: flex-end;
+}
 .entry-rate__fields {
   display: flex;
   flex-direction: column;
