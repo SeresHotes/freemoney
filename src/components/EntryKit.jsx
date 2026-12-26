@@ -49,7 +49,8 @@ export const quickKey = (chip, title = 'Весь баланс') => (chip
 const isTextField = (el) => el?.matches?.('input:not([type=date]):not([type=time]), textarea');
 
 // Страница формы: шапка («назад» + header), форма и клавиатура внизу (над
-// нижним меню). Пока набирают текст (заметку, имя) — клавиатура спрятана.
+// нижним меню). Пока набирают текст (заметку, имя) — клавиатура спрятана, а на
+// её месте «Готово» (вернуть калькулятор) и «Сохранить».
 // pad — пропсы CalcPad (useEntryPad().padProps), after — шторки вне формы.
 export function EntryPage({ header, formRef, onSubmit, pad, children, after }) {
   const [typing, setTyping] = useState(false);
@@ -67,13 +68,42 @@ export function EntryPage({ header, formRef, onSubmit, pad, children, after }) {
         onBlur={(e) => { if (isTextField(e.target)) setTyping(false); }}
       >
         {children}
-        {!typing && pad && (
+        {pad && (
           <div className="entry-dock">
-            <CalcPad {...pad} />
+            {typing ? <TypingBar formRef={formRef} disabled={pad.disabled} /> : <CalcPad {...pad} />}
           </div>
         )}
       </form>
       {after}
+    </div>
+  );
+}
+
+// Вместо калькулятора, пока набирают текст. Кнопки не забирают фокус (иначе
+// поле теряет его, полоса исчезает и нажатие не доходит до кнопки).
+function TypingBar({ formRef, disabled }) {
+  const keep = (e) => e.preventDefault();
+  return (
+    <div className="entry-typing">
+      <button
+        type="button"
+        className="btn entry-typing__btn"
+        onPointerDown={keep}
+        onMouseDown={keep}
+        onClick={() => document.activeElement?.blur?.()}
+      >
+        Готово
+      </button>
+      <button
+        type="button"
+        className="btn btn--primary entry-typing__btn"
+        onPointerDown={keep}
+        onMouseDown={keep}
+        onClick={() => formRef.current?.requestSubmit()}
+        disabled={disabled}
+      >
+        ✓ Сохранить
+      </button>
     </div>
   );
 }
@@ -173,7 +203,7 @@ export function PadRow({ calc, field, left, label, auto = false, format }) {
 
 // Метка слева в строке-сумме.
 export const PadTag = ({ children, foreign = false }) => (
-  <span className={`pad-tag${foreign ? ' pad-tag--foreign' : ''}`}>{children}</span>
+  <span className={`pad-tag pad-tag--label${foreign ? ' pad-tag--foreign' : ''}`}>{children}</span>
 );
 
 // Другая валюта: две одинаковые строки (out — сумма в первой валюте, in — во
