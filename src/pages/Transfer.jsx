@@ -163,6 +163,7 @@ export default function Transfer() {
             calc={calc}
             rf={rf}
             lock={lock}
+            hint={false}
             top={{ left: <PadTag>{from?.currency}</PadTag>, label: `Списать, ${from?.currency}` }}
             bottom={{ left: <PadTag>{to?.currency}</PadTag>, label: `Зачислить, ${to?.currency}` }}
           />

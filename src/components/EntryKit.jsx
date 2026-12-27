@@ -209,10 +209,11 @@ export const PadTag = ({ children, foreign = false }) => (
 
 // Другая валюта: две одинаковые строки (out — сумма в первой валюте, in — во
 // второй), между ними курс с замком (useRateLock), ⇄ (направление) и ↺
-// (рыночный, только при ручном курсе). Под виджетом — одна строка о замке.
+// (рыночный, только при ручном курсе). Под виджетом — одна строка о замке
+// (hint={false} — без неё, как в переводе).
 // top / bottom — { left, label } строк out / in; reverse — строка in сверху
 // (долг «Получил»: сначала человек, потом кошелёк).
-export function FxBlock({ calc, rf, lock, top, bottom, reverse = false }) {
+export function FxBlock({ calc, rf, lock, top, bottom, reverse = false, hint = true }) {
   const rateNum = parsePositive(rf.amounts.rate);
   const calcField = lockedCalcField(calc.target, lock.locked);
   const failed = Boolean(rf.rateError) && !rateNum;
@@ -254,7 +255,7 @@ export function FxBlock({ calc, rf, lock, top, bottom, reverse = false }) {
         <span className="fx-mid__line" />
       </div>
       {reverse ? outRow : inRow}
-      <p className="fx-hint">{lock.locked ? 'Курс закреплён — суммы считаются друг из друга' : 'Курс считается из двух сумм'}</p>
+      {hint && <p className="fx-hint">{lock.locked ? 'Курс закреплён — суммы считаются друг из друга' : 'Курс считается из двух сумм'}</p>}
     </div>
   );
 }
