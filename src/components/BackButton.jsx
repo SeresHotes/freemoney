@@ -13,13 +13,18 @@ function canGoBack(location) {
 // Кнопка «Назад» в шапке экрана. Возвращает на предыдущий экран,
 // а если истории нет (приложение открыли сразу на этом экране) —
 // ведёт на fallback.
-export default function BackButton({ fallback = '/' }) {
+// Вернуться назад (или на fallback) — для кнопок «Отменить» в формах.
+export function useGoBack(fallback = '/') {
   const navigate = useNavigate();
   const location = useLocation();
-  const onClick = () => {
+  return () => {
     if (canGoBack(location)) navigate(-1);
     else navigate(fallback, { replace: true });
   };
+}
+
+export default function BackButton({ fallback = '/' }) {
+  const onClick = useGoBack(fallback);
   return (
     <button type="button" className="back-btn" onClick={onClick} aria-label="Назад" title="Назад">
       ←

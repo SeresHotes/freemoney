@@ -3,7 +3,7 @@
 // виджет другой валюты с замком курса, кнопка кошелька, поле даты, шторки.
 // Состояние полей — hooks/useEntryPad.js.
 import { useState } from 'react';
-import BackButton from './BackButton';
+import BackButton, { useGoBack } from './BackButton';
 import CategoryIcon from './CategoryIcon';
 import CalcPad from './CalcPad';
 import { formatAmount } from '../utils/currencies';
@@ -50,7 +50,7 @@ const isTextField = (el) => el?.matches?.('input:not([type=date]):not([type=time
 
 // Страница формы: шапка («назад» + header), форма и клавиатура внизу (над
 // нижним меню). Пока набирают текст (заметку, имя) — клавиатура спрятана, а на
-// её месте «Готово» (вернуть калькулятор) и «Сохранить».
+// её месте «Отменить» (выйти без сохранения, как «назад») и «Сохранить».
 // pad — пропсы CalcPad (useEntryPad().padProps), after — шторки вне формы.
 export function EntryPage({ header, formRef, onSubmit, pad, children, after }) {
   const [typing, setTyping] = useState(false);
@@ -79,10 +79,11 @@ export function EntryPage({ header, formRef, onSubmit, pad, children, after }) {
   );
 }
 
-// Вместо калькулятора, пока набирают текст. Кнопки не забирают фокус (иначе
+// Вместо калькулятора, пока набирают текст: «Отменить» и «Сохранить». Кнопки не забирают фокус (иначе
 // поле теряет его, полоса исчезает и нажатие не доходит до кнопки).
 function TypingBar({ formRef, disabled }) {
   const keep = (e) => e.preventDefault();
+  const goBack = useGoBack();
   return (
     <div className="entry-typing">
       <button
@@ -90,9 +91,9 @@ function TypingBar({ formRef, disabled }) {
         className="btn entry-typing__btn"
         onPointerDown={keep}
         onMouseDown={keep}
-        onClick={() => document.activeElement?.blur?.()}
+        onClick={goBack}
       >
-        Готово
+        Отменить
       </button>
       <button
         type="button"
