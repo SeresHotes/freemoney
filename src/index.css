@@ -3173,12 +3173,6 @@ code {
 .fx-lock--on {
   border-color: var(--accent);
 }
-.fx-hint {
-  margin: 0.15rem 0 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
 
 .entry-display__nums--on {
   border-color: var(--accent);
