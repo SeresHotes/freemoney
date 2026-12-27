@@ -3101,6 +3101,16 @@ code {
   text-align: center;
   padding: 0.4rem 0.55rem;
 }
+/* Подпись строки (валюта, «±», «%») — просто текст: нажимается вся строка, а
+   рамка у метки выглядела бы отдельной кнопкой. Рамка — только у выбора валюты. */
+.pad-tag--label {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+  text-align: left;
+  padding-left: 0.2rem;
+  padding-right: 0.2rem;
+}
 .pad-tag--foreign {
   border-color: rgba(251, 191, 36, 0.6);
   color: #fbbf24;
@@ -3163,12 +3173,6 @@ code {
 .fx-lock--on {
   border-color: var(--accent);
 }
-.fx-hint {
-  margin: 0.15rem 0 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
 
 .entry-display__nums--on {
   border-color: var(--accent);
@@ -3180,6 +3184,21 @@ code {
 }
 .entry-wallet--static {
   cursor: default;
+}
+/* Выбор кошелька — заметной кнопкой: светлее строк сумм. */
+button.entry-wallet:not(.entry-wallet--static) {
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 0.5rem 0.6rem;
+}
+/* Пока набирают текст — вместо калькулятора «Готово» и «Сохранить». */
+.entry-typing {
+  display: flex;
+  gap: 0.5rem;
+}
+.entry-typing__btn {
+  flex: 1 1 0;
+  padding: 0.75rem 1rem;
 }
 .entry-wallet__prefix {
   color: var(--muted);

@@ -3,7 +3,7 @@
 // виджет другой валюты с замком курса, кнопка кошелька, поле даты, шторки.
 // Состояние полей — hooks/useEntryPad.js.
 import { useState } from 'react';
-import BackButton from './BackButton';
+import BackButton, { useGoBack } from './BackButton';
 import CategoryIcon from './CategoryIcon';
 import CalcPad from './CalcPad';
 import { formatAmount } from '../utils/currencies';
@@ -49,7 +49,8 @@ export const quickKey = (chip, title = 'Весь баланс') => (chip
 const isTextField = (el) => el?.matches?.('input:not([type=date]):not([type=time]), textarea');
 
 // Страница формы: шапка («назад» + header), форма и клавиатура внизу (над
-// нижним меню). Пока набирают текст (заметку, имя) — клавиатура спрятана.
+// нижним меню). Пока набирают текст (заметку, имя) — клавиатура спрятана, а на
+// её месте «Отменить» (выйти без сохранения, как «назад») и «Сохранить».
 // pad — пропсы CalcPad (useEntryPad().padProps), after — шторки вне формы.
 export function EntryPage({ header, formRef, onSubmit, pad, children, after }) {
   const [typing, setTyping] = useState(false);
@@ -67,13 +68,43 @@ export function EntryPage({ header, formRef, onSubmit, pad, children, after }) {
         onBlur={(e) => { if (isTextField(e.target)) setTyping(false); }}
       >
         {children}
-        {!typing && pad && (
+        {pad && (
           <div className="entry-dock">
-            <CalcPad {...pad} />
+            {typing ? <TypingBar formRef={formRef} disabled={pad.disabled} /> : <CalcPad {...pad} />}
           </div>
         )}
       </form>
       {after}
+    </div>
+  );
+}
+
+// Вместо калькулятора, пока набирают текст: «Отменить» и «Сохранить». Кнопки не забирают фокус (иначе
+// поле теряет его, полоса исчезает и нажатие не доходит до кнопки).
+function TypingBar({ formRef, disabled }) {
+  const keep = (e) => e.preventDefault();
+  const goBack = useGoBack();
+  return (
+    <div className="entry-typing">
+      <button
+        type="button"
+        className="btn entry-typing__btn"
+        onPointerDown={keep}
+        onMouseDown={keep}
+        onClick={goBack}
+      >
+        Отменить
+      </button>
+      <button
+        type="button"
+        className="btn btn--primary entry-typing__btn"
+        onPointerDown={keep}
+        onMouseDown={keep}
+        onClick={() => formRef.current?.requestSubmit()}
+        disabled={disabled}
+      >
+        ✓ Сохранить
+      </button>
     </div>
   );
 }
@@ -173,12 +204,12 @@ export function PadRow({ calc, field, left, label, auto = false, format }) {
 
 // Метка слева в строке-сумме.
 export const PadTag = ({ children, foreign = false }) => (
-  <span className={`pad-tag${foreign ? ' pad-tag--foreign' : ''}`}>{children}</span>
+  <span className={`pad-tag pad-tag--label${foreign ? ' pad-tag--foreign' : ''}`}>{children}</span>
 );
 
 // Другая валюта: две одинаковые строки (out — сумма в первой валюте, in — во
 // второй), между ними курс с замком (useRateLock), ⇄ (направление) и ↺
-// (рыночный, только при ручном курсе). Под виджетом — одна строка о замке.
+// (рыночный, только при ручном курсе). Подписи о замке нет — видно по 🔒/🔓.
 // top / bottom — { left, label } строк out / in; reverse — строка in сверху
 // (долг «Получил»: сначала человек, потом кошелёк).
 export function FxBlock({ calc, rf, lock, top, bottom, reverse = false }) {
@@ -223,7 +254,6 @@ export function FxBlock({ calc, rf, lock, top, bottom, reverse = false }) {
         <span className="fx-mid__line" />
       </div>
       {reverse ? outRow : inRow}
-      <p className="fx-hint">{lock.locked ? 'Курс закреплён — суммы считаются друг из друга' : 'Курс считается из двух сумм'}</p>
     </div>
   );
 }
